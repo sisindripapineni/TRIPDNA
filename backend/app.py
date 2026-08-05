@@ -49,7 +49,7 @@ def root():
     return jsonify({
         'app': 'TripDNA AI Travel Platform API',
         'status': 'online',
-        'version': '1.0.0',
+        'version': '1.1.0',
         'documentation': '/api/destinations'
     }), 200
 

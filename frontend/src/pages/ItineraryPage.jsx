@@ -180,49 +180,28 @@ const ItineraryPage = () => {
                 <span className="text-xs font-semibold text-slate-400">Day {dayItem.day} of {numDays}</span>
               </div>
 
-              {/* Time Slots */}
+              {/* Dynamic Time Slots with Real Attractions & Exact Timings */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                
-                {/* Morning */}
-                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                  <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5 uppercase">
-                    <Sunrise className="w-4 h-4" /> Morning
-                  </span>
-                  <p className="text-xs text-slate-300 leading-relaxed font-medium">
-                    {dayItem.slots?.Morning || 'Breakfast & Morning Walk'}
-                  </p>
-                </div>
+                {Object.entries(dayItem.slots || {}).map(([slotTitle, slotText], sIdx) => {
+                  let slotColor = "text-indigo-400";
+                  let Icon = Sun;
+                  const lowerTitle = slotTitle.toLowerCase();
+                  if (lowerTitle.includes('morning')) { slotColor = "text-amber-400"; Icon = Sunrise; }
+                  else if (lowerTitle.includes('afternoon')) { slotColor = "text-sky-400"; Icon = Sun; }
+                  else if (lowerTitle.includes('evening')) { slotColor = "text-purple-400"; Icon = Sunset; }
+                  else if (lowerTitle.includes('night')) { slotColor = "text-indigo-400"; Icon = Moon; }
 
-                {/* Afternoon */}
-                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                  <span className="text-xs font-bold text-blue-400 flex items-center gap-1.5 uppercase">
-                    <Sun className="w-4 h-4" /> Afternoon
-                  </span>
-                  <p className="text-xs text-slate-300 leading-relaxed font-medium">
-                    {dayItem.slots?.Afternoon || 'Sightseeing & Local Lunch'}
-                  </p>
-                </div>
-
-                {/* Evening */}
-                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                  <span className="text-xs font-bold text-purple-400 flex items-center gap-1.5 uppercase">
-                    <Sunset className="w-4 h-4" /> Evening
-                  </span>
-                  <p className="text-xs text-slate-300 leading-relaxed font-medium">
-                    {dayItem.slots?.Evening || 'Sunset Viewpoint & Lounge'}
-                  </p>
-                </div>
-
-                {/* Night */}
-                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                  <span className="text-xs font-bold text-indigo-400 flex items-center gap-1.5 uppercase">
-                    <Moon className="w-4 h-4" /> Night
-                  </span>
-                  <p className="text-xs text-slate-300 leading-relaxed font-medium">
-                    {dayItem.slots?.Night || 'Dinner & Night Stroll'}
-                  </p>
-                </div>
-
+                  return (
+                    <div key={sIdx} className="bg-slate-900/90 p-4 rounded-xl border border-slate-800/80 space-y-2 hover:border-indigo-500/50 transition-all">
+                      <span className={`text-xs font-bold ${slotColor} flex items-center gap-1.5 uppercase tracking-wide`}>
+                        <Icon className="w-4 h-4 shrink-0" /> {slotTitle}
+                      </span>
+                      <p className="text-xs text-slate-100 leading-relaxed font-semibold">
+                        {slotText}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
