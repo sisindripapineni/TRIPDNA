@@ -1,0 +1,17 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases
+*.db
+*.sqlite3
+
+# Node modules & build output
+node_modules/
+dist/
+build/
+
+# Environment files
+.env
+.DS_Store
