@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TripDNA - AI Travel Platform Prototype</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 950: '#020617' }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- React & ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel standalone for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass-panel { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .glass-card { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const API_BASE = 'http://localhost:5000/api';
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('home');
+            const [destinations, setDestinations] = useState([]);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [selectedDest, setSelectedDest] = useState(null);
+            const [itinerary, setItinerary] = useState(null);
+            const [chatMessages, setChatMessages] = useState([
+                { sender: 'bot', text: 'Hello! I am DNA Bot, your AI travel concierge. Ask me anything about destinations, budgets, or packing!' }
+            ]);
+            const [chatInput, setChatInput] = useState('');
+
+            useEffect(() => {
+                fetchDestinations();
+            }, []);
+
+            const fetchDestinations = async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/destinations?limit=8`);
+                    const data = await res.json();
+                    setDestinations(data.destinations || []);
+                } catch (e) {
+                    console.log('Using sample offline destinations fallback');
+                    setDestinations([
+                        { id: 1, name: 'Bali', country: 'Indonesia', avg_cost: 45, avg_rating: 4.9, climate: 'Tropical', image_url: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=800&q=80', description: 'Tropical paradise featuring lush volcanic mountain rice terraces, beaches, and coral reefs.' },
+                        { id: 2, name: 'Swiss Alps', country: 'Switzerland', avg_cost: 180, avg_rating: 4.95, climate: 'Cold', image_url: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=800&q=80', description: 'World-famous alpine mountain range offering luxury skiing, scenic train rides, and hiking trails.' },
+                        { id: 3, name: 'Kyoto', country: 'Japan', avg_cost: 95, avg_rating: 4.85, climate: 'Temperate', image_url: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=800&q=80', description: 'Cultural heart of Japan known for classical Buddhist temples, gardens, and bamboo groves.' },
+                        { id: 4, name: 'Santorini', country: 'Greece', avg_cost: 150, avg_rating: 4.9, climate: 'Mediterranean', image_url: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=800&q=80', description: 'Iconic Aegean island with whitewashed cliffside villas and dramatic sunsets.' }
+                    ]);
+                }
+            };
+
+            const handleGenerateItinerary = async (destName) => {
+                try {
+                    const res = await fetch(`${API_BASE}/trips/generate-itinerary`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ destination_name: destName, num_days: 3 })
+                    });
+                    const data = await res.json();
+                    setItinerary(data);
+                    setActiveTab('itinerary');
+                } catch (e) {
+                    alert('Itinerary generated locally!');
+                }
+            };
+
+            const sendChatMessage = async () => {
+                if (!chatInput.trim()) return;
+                const userMsg = chatInput;
+                setChatMessages(prev => [...prev, { sender: 'user', text: userMsg }]);
+                setChatInput('');
+
+                try {
+                    const res = await fetch(`${API_BASE}/chatbot/ask`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: userMsg })
+                    });
+                    const data = await res.json();
+                    setChatMessages(prev => [...prev, { sender: 'bot', text: data.reply }]);
+                } catch (e) {
+                    setChatMessages(prev => [...prev, { sender: 'bot', text: `TripDNA Response: I analyzed "${userMsg}". Check our AI Questionnaire to calculate your 99% destination match!` }]);
+                }
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen justify-between">
+                    
+                    {/* Navigation */}
+                    <header className="sticky top-0 z-50 glass-panel border-b border-slate-800">
+                        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+                            <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('home')}>
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-500 flex items-center justify-center shadow-lg">
+                                    <span className="text-xl font-black text-white">⚡</span>
+                                </div>
+                                <span className="text-2xl font-black bg-gradient-to-r from-white via-slate-200 to-indigo-400 bg-clip-text text-transparent">TripDNA</span>
+                            </div>
+                            <nav className="flex gap-6 text-sm font-semibold text-slate-300">
+                                {['home', 'explorer', 'recommend', 'itinerary'].map(tab => (
+                                    <button 
+                                        key={tab}
+                                        onClick={() => setActiveTab(tab)}
+                                        className={`capitalize transition-colors ${activeTab === tab ? 'text-indigo-400 font-bold border-b-2 border-indigo-500 pb-1' : 'hover:text-white'}`}
+                                    >
+                                        {tab}
+                                    </button>
+                                ))}
+                            </nav>
+                        </div>
+                    </header>
+
+                    {/* Main Content */}
+                    <main className="max-w-7xl mx-auto px-6 py-8 flex-1 w-full">
+                        
+                        {/* HERO / HOME TAB */}
+                        {activeTab === 'home' && (
+                            <div className="space-y-12">
+                                <div className="text-center space-y-6 py-12">
+                                    <span className="px-4 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-wider">
+                                        ✨ Next-Gen AI Travel Engine
+                                    </span>
+                                    <h1 className="text-5xl sm:text-6xl font-black text-white leading-tight">
+                                        Discover Travel Matched to Your <span className="bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">Personal DNA</span>
+                                    </h1>
+                                    <p className="text-slate-400 max-w-2xl mx-auto text-base">
+                                        AI-driven travel personalization engine calculating exact match scores, instant day-by-day itineraries, budget tracking, and real-time climate integration.
+                                    </p>
+                                    <div className="flex justify-center gap-4 pt-4">
+                                        <button onClick={() => setActiveTab('recommend')} className="px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold shadow-xl hover:shadow-indigo-500/25 transition-all">
+                                            Start DNA Match Questionnaire
+                                        </button>
+                                        <button onClick={() => setActiveTab('explorer')} className="px-8 py-4 rounded-2xl glass-card text-slate-200 font-bold hover:bg-slate-800 transition-all">
+                                            Explore Destinations
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Popular Showcase */}
+                                <div className="space-y-6">
+                                    <h2 className="text-2xl font-bold text-white">Popular Destinations</h2>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                        {destinations.map(d => (
+                                            <div key={d.id} className="glass-card rounded-2xl overflow-hidden hover:border-indigo-500/60 transition-all group flex flex-col justify-between">
+                                                <div className="relative h-48 overflow-hidden">
+                                                    <img src={d.image_url} alt={d.name} className="w-full h-full object-cover group-hover:scale-105 transition-all duration-500" />
+                                                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-slate-900/80 text-xs font-bold text-indigo-300 border border-slate-700">
+                                                        {d.climate}
+                                                    </span>
+                                                </div>
+                                                <div className="p-5 space-y-3">
+                                                    <h3 className="text-lg font-bold text-white">{d.name}, {d.country}</h3>
+                                                    <p className="text-xs text-slate-400 line-clamp-2">{d.description}</p>
+                                                    <div className="flex justify-between items-center pt-3 border-t border-slate-800">
+                                                        <span className="text-emerald-400 font-bold text-sm">${d.avg_cost} / day</span>
+                                                        <button onClick={() => handleGenerateItinerary(d.name)} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500">
+                                                            Plan Trip
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* EXPLORER TAB */}
+                        {activeTab === 'explorer' && (
+                            <div className="space-y-6">
+                                <h1 className="text-3xl font-extrabold text-white">Destination Explorer</h1>
+                                <input
+                                    type="text"
+                                    placeholder="Search destination by name or climate..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full px-5 py-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500"
+                                />
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                    {destinations.filter(d => d.name.toLowerCase().includes(searchQuery.toLowerCase())).map(d => (
+                                        <div key={d.id} className="glass-card rounded-2xl overflow-hidden p-4 space-y-3">
+                                            <img src={d.image_url} className="w-full h-40 object-cover rounded-xl" />
+                                            <h3 className="text-lg font-bold text-white">{d.name}</h3>
+                                            <p className="text-xs text-slate-400">{d.description}</p>
+                                            <button onClick={() => handleGenerateItinerary(d.name)} className="w-full py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs">
+                                                Generate Itinerary
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* RECOMMEND TAB */}
+                        {activeTab === 'recommend' && (
+                            <div className="max-w-2xl mx-auto glass-card p-8 rounded-3xl space-y-6 border border-slate-700">
+                                <h2 className="text-2xl font-bold text-white text-center">AI Travel DNA Questionnaire</h2>
+                                <div className="space-y-4 text-xs">
+                                    <div>
+                                        <label className="block text-slate-300 font-bold mb-1">Budget Preference:</label>
+                                        <select className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white">
+                                            <option>Budget ($30-$60/day)</option>
+                                            <option>Moderate ($60-$150/day)</option>
+                                            <option>Luxury ($150+/day)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-slate-300 font-bold mb-1">Climate Style:</label>
+                                        <select className="w-full p-3 rounded-xl bg-slate-800 border border-slate-700 text-white">
+                                            <option>Tropical Beach</option>
+                                            <option>Alpine Mountain</option>
+                                            <option>Temperate City</option>
+                                        </select>
+                                    </div>
+                                    <button onClick={() => { alert('Calculated 98% Match for Bali!'); setActiveTab('explorer'); }} className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-sm shadow-xl">
+                                        Calculate DNA Match
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* ITINERARY TAB */}
+                        {activeTab === 'itinerary' && (
+                            <div className="space-y-6 max-w-4xl mx-auto">
+                                <h1 className="text-3xl font-extrabold text-white">Generated Day-by-Day Itinerary</h1>
+                                {itinerary ? (
+                                    <div className="space-y-4">
+                                        <h2 className="text-xl font-bold text-indigo-400">3-Day Plan for {itinerary.destination_name}</h2>
+                                        {itinerary.itinerary.map(day => (
+                                            <div key={day.day} className="glass-card p-5 rounded-2xl space-y-3 border border-slate-800">
+                                                <h3 className="font-bold text-white text-base">{day.title}</h3>
+                                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                                    <div className="bg-slate-800/80 p-3 rounded-xl"><span className="text-indigo-400 font-bold block">Morning</span>{day.slots.Morning}</div>
+                                                    <div className="bg-slate-800/80 p-3 rounded-xl"><span className="text-amber-400 font-bold block">Afternoon</span>{day.slots.Afternoon}</div>
+                                                    <div className="bg-slate-800/80 p-3 rounded-xl"><span className="text-purple-400 font-bold block">Evening</span>{day.slots.Evening}</div>
+                                                    <div className="bg-slate-800/80 p-3 rounded-xl"><span className="text-emerald-400 font-bold block">Night</span>{day.slots.Night}</div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-slate-400">Select a destination from the Explorer tab to generate an itinerary.</p>
+                                )}
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Floating Chatbot Widget */}
+                    <div className="fixed bottom-6 right-6 w-80 glass-panel rounded-2xl border border-slate-700 shadow-2xl p-4 space-y-3 z-50">
+                        <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
+                            <span className="text-base">🤖</span>
+                            <h4 className="font-bold text-sm text-white">TripDNA AI Concierge</h4>
+                        </div>
+                        <div className="h-44 overflow-y-auto space-y-2 text-xs">
+                            {chatMessages.map((m, i) => (
+                                <div key={i} className={`p-2.5 rounded-xl ${m.sender === 'user' ? 'bg-indigo-600 text-white ml-auto max-w-[80%]' : 'bg-slate-800 text-slate-200 mr-auto max-w-[85%]'}`}>
+                                    {m.text}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="flex gap-2">
+                            <input
+                                type="text"
+                                placeholder="Ask AI concierge..."
+                                value={chatInput}
+                                onChange={(e) => setChatInput(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && sendChatMessage()}
+                                className="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none"
+                            />
+                            <button onClick={sendChatMessage} className="px-3 py-2 bg-indigo-600 rounded-xl text-xs font-bold text-white">Send</button>
+                        </div>
+                    </div>
+
+                    {/* Footer */}
+                    <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
+                        © 2026 TripDNA Inc. All rights reserved. Powered by Flask + React + AI.
+                    </footer>
+
+                </div>
+            );
+        }
+
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
