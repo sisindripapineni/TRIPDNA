@@ -33,15 +33,15 @@ const HotelRestaurantPage = () => {
   const currentDest = destinations.find(d => d.id.toString() === selectedDestId);
 
   const hotelsList = (currentDest?.hotels || [
-    { name: 'Grand Horizon Resort & Spa', price: 180, rating: 4.9, luxury: True, facilities: ['WiFi', 'Pool', 'Spa', 'Breakfast'], image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Azure Bay Sunset Villas', price: 120, rating: 4.7, luxury: False, facilities: ['Ocean View', 'WiFi', 'AC'], image: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Eco Lodge & Heritage Stay', price: 65, rating: 4.5, luxury: False, facilities: ['Organic Garden', 'Breakfast'], image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=600&q=80' }
+    { name: 'Grand Horizon Resort & Spa', price: 180, rating: 4.9, luxury: true, facilities: ['WiFi', 'Pool', 'Spa', 'Breakfast'], image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Azure Bay Sunset Villas', price: 120, rating: 4.7, luxury: false, facilities: ['Ocean View', 'WiFi', 'AC'], image: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Eco Lodge & Heritage Stay', price: 65, rating: 4.5, luxury: false, facilities: ['Organic Garden', 'Breakfast'], image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=600&q=80' }
   ]).filter(h => h.rating >= ratingFilter);
 
   const restaurantsList = (currentDest?.restaurants || [
-    { name: 'La Spice Fusion', cuisine: 'Local & Continental', is_veg: True, rating: 4.8, price: '$$', distance: 0.6, image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Oceanic Seafood Grill', cuisine: 'Seafood', is_veg: False, rating: 4.9, price: '$$$', distance: 1.2, image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Green Garden Organics', cuisine: 'Raw Vegan / Organic', is_veg: True, rating: 4.7, price: '$$', distance: 0.8, image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=600&q=80' }
+    { name: 'La Spice Fusion', cuisine: 'Local & Continental', is_veg: true, rating: 4.8, price: '$$', distance: 0.6, image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Oceanic Seafood Grill', cuisine: 'Seafood', is_veg: false, rating: 4.9, price: '$$$', distance: 1.2, image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Green Garden Organics', cuisine: 'Raw Vegan / Organic', is_veg: true, rating: 4.7, price: '$$', distance: 0.8, image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=600&q=80' }
   ]).filter(r => (!vegOnly || r.is_veg) && r.rating >= ratingFilter);
 
   return (
