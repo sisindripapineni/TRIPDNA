@@ -1,0 +1,187 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #F6F3EB;
+  --bg-surface: #FCFBF8;
+  --bg-elevated: #EFEAE0;
+  --text-primary: #171A18;
+  --text-secondary: #48504B;
+  --text-muted: #6C746F;
+  --brand-forest: #142D27;
+  --brand-sand: #CBB89E;
+  --brand-terracotta: #C7754E;
+  --border-subtle: rgba(20, 45, 39, 0.12);
+  --border-strong: rgba(20, 45, 39, 0.22);
+}
+
+html.dark {
+  --bg-canvas: #171A18;
+  --bg-surface: #1E2421;
+  --bg-elevated: #142D27;
+  --text-primary: #F6F3EB;
+  --text-secondary: #D9D2C5;
+  --text-muted: #9E998E;
+  --brand-forest: #142D27;
+  --brand-sand: #CBB89E;
+  --brand-terracotta: #C7754E;
+  --border-subtle: rgba(203, 184, 158, 0.14);
+  --border-strong: rgba(203, 184, 158, 0.28);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+    letter-spacing: -0.015em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #C7754E;
+    outline-offset: 2px;
+  }
+}
+
+/* Editorial Surfaces */
+.editorial-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 18px 45px -18px rgba(20, 45, 39, 0.12);
+}
+
+html.dark .editorial-panel {
+  background-color: rgba(29, 36, 33, 0.92);
+  border: 1px solid rgba(203, 184, 158, 0.14);
+  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.5);
+}
+
+.editorial-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.35s ease;
+}
+
+html.dark .editorial-card {
+  background-color: #1D2320;
+  border: 1px solid rgba(203, 184, 158, 0.14);
+}
+
+.editorial-card:hover {
+  border-color: rgba(199, 117, 78, 0.45);
+  box-shadow: 0 24px 48px -18px rgba(20, 45, 39, 0.2);
+  transform: translateY(-3px);
+}
+
+html.dark .editorial-card:hover {
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.65);
+}
+
+/* Editorial Glass (used over photography) */
+.editorial-glass {
+  background: rgba(246, 243, 235, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(203, 184, 158, 0.45);
+}
+
+html.dark .editorial-glass {
+  background: rgba(20, 45, 39, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(203, 184, 158, 0.22);
+}
+
+/* Inputs */
+.editorial-input {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.editorial-input:focus {
+  border-color: #C7754E;
+  box-shadow: 0 0 0 3px rgba(199, 117, 78, 0.16);
+  outline: none;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(203, 184, 158, 0.6);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #C7754E;
+}
+
+/* Leaflet Popup Customization */
+.leaflet-popup-content-wrapper {
+  border-radius: 1rem !important;
+  padding: 0 !important;
+  overflow: hidden;
+  background: #FCFBF8 !important;
+  color: #171A18 !important;
+  box-shadow: 0 20px 40px -12px rgba(20, 45, 39, 0.35) !important;
+  border: 1px solid rgba(203, 184, 158, 0.5);
+}
+.leaflet-popup-content {
+  margin: 0 !important;
+}
+.leaflet-popup-tip {
+  background: #FCFBF8 !important;
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Print Styles for Itinerary PDF / Print */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #171A18 !important;
+  }
+  header, footer, .print\:hidden {
+    display: none !important;
+  }
+}
+
+/* Travel planner: editorial landscape, route-inspired paper and chronological journey. */
+.planner-canvas { background: radial-gradient(ellipse at 5% 30%, rgba(199,117,78,.08), transparent 50%), radial-gradient(ellipse at 95% 75%, rgba(20,45,39,.07), transparent 55%); }
+.planner-hero { box-shadow: 0 24px 60px -28px rgba(20,45,39,.45); }
+.planner-timeline { position: relative; }
+.planner-timeline::before { content: ''; position: absolute; top: 26px; bottom: 26px; left: 10px; border-left: 1px dashed #C7754E; }
+.planner-stop::before { content: ''; position: absolute; top: 24px; left: 5px; width: 11px; height: 11px; border: 2px solid #C7754E; background: var(--bg-surface); border-radius: 50%; }
+.planner-day-inactive { display: none; }
+.planner-export .planner-day-inactive { display: block; }
+@media print { .planner-hero { display: none; } .planner-day-inactive { display: block !important; } .planner-day { break-inside: avoid; } }
