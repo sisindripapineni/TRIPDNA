@@ -31,7 +31,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies & execute automated suites
+        env:
+          DATABASE_URL: 'sqlite:///:memory:'
+          TRIPDNA_DEMO_ACCOUNTS: '0'
         run: |
+          mkdir -p reports
           pip install -r backend/requirements.txt
           cd backend && pytest --junitxml=../reports/backend-junit.xml --html=../reports/backend-report.html --self-contained-html --cov=. --cov-report=html:../reports/backend-coverage-html
           cd ../frontend && npm ci && npm run test:ci
@@ -39,8 +43,17 @@ jobs:
       - name: Build frontend with repository-relative paths
         working-directory: frontend
         env:
-          VITE_BASE_PATH: './'
-          VITE_ROUTER_MODE: hash
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://tripdna-backend-vift.onrender.com/api' }}
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/TRIPDNA/' }}
+          VITE_ROUTER_MODE: ${{ vars.VITE_ROUTER_MODE || 'browser' }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
         run: npm run build
 
       - name: Generate Excel & HTML QA reports and embed into Pages output
@@ -48,6 +61,7 @@ jobs:
           mkdir -p reports/frontend-coverage
           cp -r frontend/coverage/* reports/frontend-coverage/ || true
           python scripts/generate_qa_reports.py
+          rm -rf reports/.e2e_cache reports/backend-junit.xml reports/backend-coverage.xml
           mkdir -p frontend/dist/qa-reports
           cp -r reports/* frontend/dist/qa-reports/
           cp frontend/dist/index.html frontend/dist/404.html

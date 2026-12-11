@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -22,6 +23,15 @@ from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
 ROOT = Path(__file__).resolve().parent.parent
 REPORTS_DIR = ROOT / 'reports'
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _sanitize_public_text(val: str) -> str:
+    text = str(val or '')
+    text = re.sub(r'postgres(?:ql)?://[^\s"\']+', 'postgresql://[REDACTED]', text)
+    text = re.sub(r'AIza[0-9A-Za-z\-_]{20,}', '[REDACTED_KEY]', text)
+    text = re.sub(r'[A-Za-z]:\\Users\\[^\\\s]+', '[LOCAL_USER_DIR]', text)
+    text = re.sub(r'/Users/[^/\s]+', '[LOCAL_USER_DIR]', text)
+    return text
 
 
 def _derive_description_and_expected(test_name: str, classname: str) -> tuple[str, str]:
@@ -247,11 +257,11 @@ def write_excel(all_cases: list[dict], summary_rows: list[dict], perf: dict | No
     for c in all_cases:
         ws_all.append([
             c['test_id'],
-            c['module'],
-            c['spec_name'],
-            c['description'],
-            c['expected'],
-            c['actual'],
+            _sanitize_public_text(c['module']),
+            _sanitize_public_text(c['spec_name']),
+            _sanitize_public_text(c['description']),
+            _sanitize_public_text(c['expected']),
+            _sanitize_public_text(c['actual']),
             c['status'],
             c['duration_s'],
         ])
@@ -354,6 +364,7 @@ def write_summary_md_and_html(summary_rows: list[dict], all_cases: list[dict], p
   <p>Generated (UTC): {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')} · Cataloged: {tot_cat} cases · Executed Passed: {tot_pass}/{tot_exec}</p>
   <div class="card">
     <h2>Artifacts &amp; Reports</h2>
+    <a class="btn" href="../">← Open TripDNA App</a>
     <a class="btn" href="./TripDNA_QA_Test_Report.xlsx">Download Excel Report (.xlsx)</a>
     <a class="btn" href="./backend-report.html">Pytest HTML Report</a>
     <a class="btn" href="./backend-coverage-html/index.html">Backend Coverage HTML</a>

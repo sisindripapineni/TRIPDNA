@@ -48,4 +48,11 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY') or SECRET_KEY
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
-    CORS_ORIGINS = os.getenv('CORS_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(',')
+    CORS_ORIGINS = [
+        origin.strip().rstrip('/')
+        for origin in os.getenv(
+            'CORS_ORIGINS',
+            'http://localhost:3001,http://127.0.0.1:3001,http://localhost:3000,http://127.0.0.1:3000,https://sisindripapineni.github.io',
+        ).split(',')
+        if origin.strip()
+    ]

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, HashRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationProvider, useNotification } from './context/NotificationContext';
@@ -33,7 +33,11 @@ import TravelStudioPage from './pages/TravelStudioPage';
 import FlightsPage from './pages/FlightsPage';
 import TrainsPage from './pages/TrainsPage';
 
-const Router = import.meta.env.VITE_ROUTER_MODE === 'hash' ? HashRouter : BrowserRouter;
+const useHashRouter = import.meta.env.VITE_ROUTER_MODE === 'hash';
+const Router = useHashRouter ? HashRouter : BrowserRouter;
+const rawBaseUrl = String(import.meta.env.BASE_URL || '/');
+const routerBase =
+  rawBaseUrl.startsWith('/') ? rawBaseUrl.replace(/\/+$/, '') || '/' : '/';
 
 function FirebaseTracker() {
   const location = useLocation();
@@ -72,7 +76,7 @@ function App() {
       <AuthProvider>
         <LocalizationProvider>
           <NotificationProvider>
-            <Router>
+            <Router {...(useHashRouter ? {} : { basename: routerBase })}>
               <div className="min-h-screen flex flex-col justify-between bg-[#F6F3EB] text-[#171A18] dark:bg-[#171A18] dark:text-[#F6F3EB] transition-colors duration-300">
                 <Navbar />
                 <main className="flex-1">
@@ -98,6 +102,7 @@ function App() {
                     <Route path="/trains" element={<TrainsPage />} />
                     <Route path="/live" element={<ProtectedRoute><TravelStudioPage mode="live" key="live" /></ProtectedRoute>} />
                     <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminPage /></ProtectedRoute>} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </main>
                 <Footer />

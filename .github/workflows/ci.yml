@@ -79,10 +79,12 @@ jobs:
         working-directory: frontend
         run: npm run test:ci
 
-      - name: Verify production build (repository-relative assets)
+      - name: Verify production build (GitHub Pages /TRIPDNA/ base path)
         working-directory: frontend
         env:
-          VITE_BASE_PATH: './'
+          VITE_API_BASE_URL: 'https://tripdna-backend-vift.onrender.com/api'
+          VITE_BASE_PATH: '/TRIPDNA/'
+          VITE_ROUTER_MODE: 'browser'
         run: npm run build
 
       - name: Upload frontend reports and build
