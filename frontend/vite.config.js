@@ -14,5 +14,16 @@ export default defineConfig(({ command }) => ({
         secure: false
       }
     }
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/tests/setupTests.js',
+    include: ['src/tests/**/*.test.{js,jsx}'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'html'],
+      reportsDirectory: './coverage',
+    }
   }
 }))

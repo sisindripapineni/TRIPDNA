@@ -59,3 +59,13 @@ temp/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Test, coverage, and QA report artifacts
+reports/
+frontend/reports/
+frontend/coverage/
+backend/htmlcov/
+.coverage
+**/.coverage
+coverage.xml
+htmlcov/
