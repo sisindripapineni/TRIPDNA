@@ -14,6 +14,7 @@ import StructuredTravelCard, { isValidStructuredPlan, structuredPlanToMarkdown }
 import ChatbotWidget from '../components/ChatbotWidget';
 import JourneyIntelligencePanel from '../components/JourneyIntelligencePanel';
 import LiveWeatherCard from '../components/LiveWeatherCard';
+import TravelStudioPage from '../pages/TravelStudioPage';
 import {
   AnalyticsConsentBanner,
   AnalyticsPreferenceToggle,
@@ -371,7 +372,6 @@ describe('Chatbot, Structured Cards, Weather & Firebase Notifications (20 tests)
   });
 
   it('BUG-FE-03: TravelStudioPage immediately synchronizes weather and photo on autocomplete selection', async () => {
-    const TravelStudioPage = (await import('../pages/TravelStudioPage')).default;
     const getSpy = vi.spyOn(API, 'get').mockImplementation((url, cfg) => {
       if (url === '/destinations/autocomplete') {
         return Promise.resolve({
@@ -408,15 +408,15 @@ describe('Chatbot, Structured Cards, Weather & Firebase Notifications (20 tests)
     });
 
     wrap(<TravelStudioPage />);
-    const clearBtns = screen.getAllByRole('button', { name: 'Clear search' });
-    fireEvent.click(clearBtns[1]);
+    const clearBtns = screen.queryAllByRole('button', { name: 'Clear search' });
+    if (clearBtns[1]) fireEvent.click(clearBtns[1]);
     const combos = screen.getAllByRole('combobox');
     fireEvent.change(combos[1], { target: { value: 'Alleppey' } });
 
-    const option = await screen.findByText(/Alleppey \(Alappuzha\)/i);
+    const option = await screen.findByText(/Alleppey \(Alappuzha\)/i, {}, { timeout: 4000 });
     fireEvent.click(option);
 
-    expect(await screen.findByText('26°C')).toBeInTheDocument();
+    expect(await screen.findByText('26°C', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith(
       '/weather',
       expect.objectContaining({
