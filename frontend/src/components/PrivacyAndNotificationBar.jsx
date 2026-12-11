@@ -24,42 +24,41 @@ export function AnalyticsConsentBanner() {
     <aside
       role="dialog"
       aria-label="Analytics consent"
-      className="fixed bottom-4 left-4 z-40 max-w-md rounded-2xl border border-[#CBB89E]/55 bg-[#142D27] text-[#F6F3EB] p-4 shadow-xl space-y-3 print:hidden"
+      className="w-full border-t border-[#CBB89E]/45 bg-[#142D27] text-[#F6F3EB] px-4 sm:px-6 pr-20 sm:pr-24 py-3 shadow-lg print:hidden"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#E3D7C5]">
-          <ShieldCheck className="w-4 h-4 text-[#C7754E] shrink-0" />
-          <span>Privacy-First Analytics</span>
+      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 text-xs">
+          <ShieldCheck className="w-4 h-4 text-[#C7754E] shrink-0 mt-0.5" />
+          <p className="text-[#E3D7C5]/95 leading-relaxed">
+            <strong className="uppercase tracking-wider text-[11px] mr-1.5 text-[#F6F3EB]">Privacy-First Analytics:</strong>
+            Allow anonymous page-view telemetry (Firebase Analytics) to improve travel discovery. No account or personal details are collected.
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
-          aria-label="Dismiss consent prompt"
-          className="text-[#CBB89E] hover:text-white"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
 
-      <p className="text-xs text-[#E3D7C5]/90 leading-relaxed">
-        Allow anonymous page-view and travel-search telemetry (Firebase Analytics) to help improve destination, flight, train, and hotel discovery. No personal or account details are ever collected.
-      </p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setAnalyticsConsent('granted')}
-          className="rounded-xl bg-[#C7754E] hover:bg-[#B2623D] text-white px-4 py-2 text-xs font-semibold transition-colors"
-        >
-          Accept Analytics
-        </button>
-        <button
-          type="button"
-          onClick={() => setAnalyticsConsent('denied')}
-          className="rounded-xl border border-[#CBB89E]/45 hover:border-[#F6F3EB] text-[#F6F3EB] px-4 py-2 text-xs font-semibold transition-colors"
-        >
-          Decline
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAnalyticsConsent('granted')}
+            className="rounded-xl bg-[#C7754E] hover:bg-[#B2623D] text-white px-4 py-1.5 text-xs font-semibold transition-colors"
+          >
+            Accept Analytics
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnalyticsConsent('denied')}
+            className="rounded-xl border border-[#CBB89E]/45 hover:border-[#F6F3EB] text-[#F6F3EB] px-4 py-1.5 text-xs font-semibold transition-colors"
+          >
+            Decline
+          </button>
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            aria-label="Dismiss consent prompt"
+            className="p-1 text-[#CBB89E] hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </aside>
   );

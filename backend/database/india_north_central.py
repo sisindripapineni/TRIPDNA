@@ -1,18 +1,18 @@
 """Verified Indian destinations & attractions: North & Central states (180+ entries)."""
 
 CATEGORY_IMAGE_MAP = {
-    'Hill Station': 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1000&q=80',
+    'Hill Station': 'https://images.unsplash.com/photo-1701517857774-ce9c3c07bd39?auto=format&fit=crop&w=1000&q=80',
     'Beach': 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1000&q=80',
     'Historical Monument': 'https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=1000&q=80',
     'Temple & Pilgrimage': 'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1000&q=80',
     'Waterfall': 'https://images.unsplash.com/photo-1546587348-d12660c30c50?auto=format&fit=crop&w=1000&q=80',
-    'Wildlife & National Park': 'https://images.unsplash.com/photo-1549366021-9f761d450615?auto=format&fit=crop&w=1000&q=80',
+    'Wildlife & National Park': 'https://images.unsplash.com/photo-1536338729550-ae9a17e9b81e?auto=format&fit=crop&w=1000&q=80',
     'Adventure': 'https://images.unsplash.com/photo-1581793745862-99fde7fa73d2?auto=format&fit=crop&w=1000&q=80',
     'Metropolitan City': 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=1000&q=80',
-    'Weekend Getaway': 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=1000&q=80',
+    'Weekend Getaway': 'https://images.unsplash.com/photo-1580818135730-ebd11086660b?auto=format&fit=crop&w=1000&q=80',
     'Backwater & Lake': 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
     'Desert & Heritage': 'https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=1000&q=80',
-    'Island': 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=1000&q=80',
+    'Island': 'https://images.unsplash.com/photo-1728042743603-e84b7f033050?auto=format&fit=crop&w=1000&q=80',
     'Cultural & Heritage': 'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1000&q=80',
 }
 

@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import API from '../services/api';
 import { useNotification } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
-import html2pdf from 'html2pdf.js';
 import DestinationImage from '../components/DestinationImage';
 import DestinationAutocomplete from '../components/DestinationAutocomplete';
 import JourneyIntelligencePanel from '../components/JourneyIntelligencePanel';
@@ -163,7 +162,7 @@ const ItineraryPage = () => {
     }
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (!itineraryRef.current) return;
     addToast('Preparing printable PDF itinerary...', 'info');
     const opt = {
@@ -176,10 +175,18 @@ const ItineraryPage = () => {
     };
 
     try {
+      const mod = await import('html2pdf.js');
+      const html2pdf = mod?.default || mod;
       if (typeof html2pdf === 'function') {
         const node = itineraryRef.current;
         node.classList.add('planner-export');
-        html2pdf().from(node).set(opt).save().then(() => node.classList.remove('planner-export'), () => { node.classList.remove('planner-export'); window.print(); });
+        html2pdf().from(node).set(opt).save().then(
+          () => node.classList.remove('planner-export'),
+          () => {
+            node.classList.remove('planner-export');
+            window.print();
+          }
+        );
       } else {
         window.print();
       }

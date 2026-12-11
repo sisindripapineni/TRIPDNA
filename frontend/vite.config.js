@@ -15,6 +15,20 @@ export default defineConfig(({ command }) => ({
       }
     }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom', 'axios'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-firebase': ['firebase/app', 'firebase/analytics', 'firebase/performance', 'firebase/messaging', 'firebase/auth'],
+          'vendor-charts': ['chart.js', 'react-chartjs-2'],
+          'vendor-maps': ['leaflet', 'react-leaflet'],
+          'vendor-markdown': ['react-markdown', 'remark-gfm'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

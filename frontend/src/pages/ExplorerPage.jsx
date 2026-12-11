@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -9,7 +9,6 @@ import DestinationImage from '../components/DestinationImage';
 import DestinationAutocomplete from '../components/DestinationAutocomplete';
 import SkeletonCard from '../components/SkeletonCard';
 import Modal from '../components/Modal';
-import MapComponent from '../components/MapComponent';
 import DataStateBadge, { DataStatePanel } from '../components/DataStateBadge';
 import LiveWeatherCard from '../components/LiveWeatherCard';
 import PageTransition from '../components/PageTransition';
@@ -18,6 +17,8 @@ import {
   Search, ChevronLeft, ChevronRight, Star,
   Thermometer, Wind, Droplets, MessageSquare, Trash2, Calendar
 } from 'lucide-react';
+
+const MapComponent = lazy(() => import('../components/MapComponent'));
 
 const ExplorerPage = () => {
   const navigate = useNavigate();
@@ -565,20 +566,22 @@ const ExplorerPage = () => {
               </div>
             </div>
 
-            <MapComponent
-              center={[selectedDest.latitude || 0, selectedDest.longitude || 0]}
-              zoom={10}
-              height="220px"
-              markers={[
-                {
-                  lat: selectedDest.latitude || 0,
-                  lng: selectedDest.longitude || 0,
-                  title: selectedDest.name,
-                  subtitle: `${selectedDest.country} • ${selectedDest.climate}`,
-                  image: selectedDest.image_url,
-                },
-              ]}
-            />
+            <Suspense fallback={<div className="h-[220px] rounded-2xl bg-[#EFEAE0] dark:bg-[#1D2421] animate-pulse" />}>
+              <MapComponent
+                center={[selectedDest.latitude || 0, selectedDest.longitude || 0]}
+                zoom={10}
+                height="220px"
+                markers={[
+                  {
+                    lat: selectedDest.latitude || 0,
+                    lng: selectedDest.longitude || 0,
+                    title: selectedDest.name,
+                    subtitle: `${selectedDest.country} • ${selectedDest.climate}`,
+                    image: selectedDest.image_url,
+                  },
+                ]}
+              />
+            </Suspense>
 
             {/* Traveler Reviews */}
             <div className="space-y-4 pt-2 border-t border-[#CBB89E]/40 dark:border-[#CBB89E]/15">

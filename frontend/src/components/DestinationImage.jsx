@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   findCuratedMedia,
   resolveDestinationMedia,
   buildResponsiveUnsplashSrcSet,
+  optimizeUnsplashUrl,
   MEDIA_API_STATUS,
 } from '../services/mediaService';
 import { ImageOff } from 'lucide-react';
@@ -23,6 +24,7 @@ const DestinationImage = ({
   const [media, setMedia] = useState(initial);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
+  const imgRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +48,14 @@ const DestinationImage = ({
       active = false;
     };
   }, [name, country, climate, src]);
+
+  // Immediately clear shimmer if browser served image synchronously from cache
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [media.url]);
 
   const handleError = () => {
     const fallback = findCuratedMedia(name, climate, '');
@@ -72,6 +82,8 @@ const DestinationImage = ({
     );
   }
 
+  const resolvedSrc = optimizeUnsplashUrl(media.url, priority ? 1000 : 640, 75);
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#EFEAE0] dark:bg-[#1D2421]">
       {!loaded && (
@@ -81,19 +93,18 @@ const DestinationImage = ({
         />
       )}
       <img
-        src={media.url}
+        ref={imgRef}
+        src={resolvedSrc}
         srcSet={buildResponsiveUnsplashSrcSet(media.url)}
         sizes={sizes}
         alt={alt || media.label}
         loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
+        decoding={priority ? 'sync' : 'async'}
         onLoad={() => setLoaded(true)}
         onError={handleError}
-        className={`${className} transition-opacity duration-500 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+        className={`${className} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
       />
-      {showCaption && (
-        <span className="sr-only">{media.label}</span>
-      )}
+      {showCaption && <span className="sr-only">{media.label}</span>}
     </div>
   );
 };

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
 import DestinationCard from '../components/DestinationCard';
 import DestinationImage from '../components/DestinationImage';
 import DestinationAutocomplete from '../components/DestinationAutocomplete';
@@ -11,8 +10,7 @@ import LiveWeatherCard from '../components/LiveWeatherCard';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLocalization } from '../context/LocalizationContext';
-import { HERO_FEATURE_MEDIA } from '../services/mediaService';
-import { MOTION_EASE } from '../theme/tokens';
+import { HERO_FEATURE_MEDIA, buildResponsiveUnsplashSrcSet } from '../services/mediaService';
 import {
   Sparkles, Compass, Palmtree, Mountain, Users, Globe, Star,
   ArrowRight, Search, MapPin, Calendar, Landmark, SlidersHorizontal,
@@ -24,7 +22,6 @@ const HomePage = () => {
   const { user } = useAuth();
   const { formatMoney, prefs } = useLocalization();
   const indiaFirst = prefs.countryCode === 'IN';
-  const shouldReduceMotion = useReducedMotion();
 
   const [popularDestinations, setPopularDestinations] = useState([]);
   const [personalizedMatches, setPersonalizedMatches] = useState([]);
@@ -58,24 +55,39 @@ const HomePage = () => {
       if (typeof res.data.total === 'number') {
         setCatalogTotal(res.data.total);
       }
-      Promise.all(
-        raw.map(async (d) => {
-          try {
-            const hasCoords =
-              d.latitude != null &&
-              d.longitude != null &&
-              Number.isFinite(Number(d.latitude)) &&
-              Number.isFinite(Number(d.longitude));
-            const params = hasCoords
-              ? { city: d.name, lat: d.latitude, lon: d.longitude }
-              : { city: d.name };
-            const wRes = await API.get('/weather', { params });
-            return { ...d, weather: wRes.data };
-          } catch {
-            return d;
+      // Enrich only top 3 above-fold spotlight destinations cleanly after initial render to preserve bandwidth & quota
+      const enrichTop = () => {
+        Promise.all(
+          raw.slice(0, 3).map(async (d) => {
+            try {
+              const hasCoords =
+                d.latitude != null &&
+                d.longitude != null &&
+                Number.isFinite(Number(d.latitude)) &&
+                Number.isFinite(Number(d.longitude));
+              const params = hasCoords
+                ? { city: d.name, lat: d.latitude, lon: d.longitude }
+                : { city: d.name };
+              const wRes = await API.get('/weather', { params });
+              return { id: d.id, weather: wRes.data };
+            } catch {
+              return null;
+            }
+          })
+        ).then((patches) => {
+          const mapById = new Map(patches.filter(Boolean).map((p) => [p.id, p.weather]));
+          if (mapById.size > 0) {
+            setPopularDestinations((prev) =>
+              prev.map((item) => (mapById.has(item.id) ? { ...item, weather: mapById.get(item.id) } : item))
+            );
           }
-        })
-      ).then((enriched) => setPopularDestinations(enriched));
+        });
+      };
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(enrichTop, { timeout: 1200 });
+      } else {
+        setTimeout(enrichTop, 350);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -137,7 +149,11 @@ const HomePage = () => {
         <div className="absolute inset-0 z-0">
           <img
             src={HERO_FEATURE_MEDIA.url}
+            srcSet={buildResponsiveUnsplashSrcSet(HERO_FEATURE_MEDIA.url, true)}
+            sizes="100vw"
             alt={HERO_FEATURE_MEDIA.label}
+            loading="eager"
+            decoding="sync"
             className="w-full h-full object-cover opacity-75"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#142D27] via-[#142D27]/55 to-[#142D27]/45" />
@@ -145,43 +161,31 @@ const HomePage = () => {
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-8">
           <div className="max-w-3xl space-y-5">
-            <motion.div
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, ease: MOTION_EASE }}
+            <div
               className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F6F3EB]/15 backdrop-blur-md border border-[#CBB89E]/40 text-[#E3D7C5] text-xs font-medium tracking-wider uppercase"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#C7754E]" />
               Curated Journeys • Intelligent Travel Planning
-            </motion.div>
+            </div>
 
-            <motion.h1
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 22 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 0.1, ease: MOTION_EASE }}
+            <h1
               className="font-editorial text-4xl sm:text-6xl lg:text-7xl font-semibold text-[#F6F3EB] leading-[1.08]"
             >
               Journeys shaped around{' '}
               <span className="italic font-normal text-[#CBB89E]">your</span> travel signature.
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 0.2, ease: MOTION_EASE }}
+            <p
               className="text-sm sm:text-base text-[#E3D7C5]/90 max-w-xl leading-relaxed"
             >
               Discover {catalogTotal ? `${catalogTotal} real-world destinations` : 'curated destinations'} across India and worldwide, match destinations to your preferred climate and pace, and organize complete day-by-day itineraries.
-            </motion.p>
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2 text-sm text-[#F6F3EB] font-semibold">{[['/flights','Flights'],['/trains','Trains'],['/stays','Hotels'],['/studio','AI Trips'],['/explorer','Explore 500+'],['/compare','Compare']].map(([path,title])=><Link key={path} to={path} className="rounded-full border border-white/40 bg-[#142D27]/50 px-4 py-2 hover:bg-[#C7754E]">{title}</Link>)}</div>
           {/* Search & Travel Preference Bar */}
-          <motion.form
+          <form
             onSubmit={handleHeroSearch}
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.75, delay: 0.3, ease: MOTION_EASE }}
             className="bg-[#FCFBF8]/95 dark:bg-[#171A18]/95 backdrop-blur-xl rounded-3xl p-3 sm:p-4 border border-[#CBB89E]/60 dark:border-[#CBB89E]/25 shadow-editorial-dark"
           >
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
@@ -254,12 +258,12 @@ const HomePage = () => {
                 </Link>
               </div>
             </div>
-          </motion.form>
+          </form>
         </div>
       </section>
 
       {/* 2. Editorial Destination Discovery */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-6"><div className="flex flex-wrap justify-between items-end gap-4"><div><span className="text-[#C7754E] text-xs tracking-[.24em] uppercase">Curated journeys</span><h2 className="font-editorial text-4xl sm:text-5xl mt-2">Explore incredible India.</h2><p className="text-sm opacity-80 mt-2">Start close to home, or discover the world on your terms.</p></div><Link to="/studio" className="bg-[#142D27] text-white px-5 py-3 rounded-xl font-semibold">Build a journey →</Link></div><div className="grid grid-cols-2 md:grid-cols-3 gap-4">{[{name:'Munnar',title:'Hill country',sub:'Tea gardens · nature'},{name:'Goa',title:'Coastal escapes',sub:'Beaches · food'},{name:'Jaipur',title:'Royal heritage',sub:'Palaces · culture'},{name:'Ladakh',title:'Adventure',sub:'Mountains · road trips'},{name:'Kerala',title:'Slow travel',sub:'Backwaters · wellness'},{name:'Udaipur',title:'Romantic retreats',sub:'Lakes · architecture'}].map(d=><Link key={d.name} to="/itinerary" state={{destination_name:d.name}} className="group relative overflow-hidden rounded-2xl h-56 bg-[#142D27] text-white"><DestinationImage name={d.name}/><div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent"/><div className="absolute bottom-4 left-4"><p className="text-[10px] uppercase tracking-widest">{d.name}</p><h3 className="font-editorial text-2xl">{d.title}</h3><p className="text-xs">{d.sub}</p></div></Link>)}</div><div className="flex flex-wrap gap-3 text-sm"><Link className="underline" to="/discover">Live place explorer</Link><Link className="underline" to="/flights">Flight offers</Link><Link className="underline" to="/compare">Compare destinations</Link></div></section>
+      <section className="max-w-7xl mx-auto px-4 sm:px-8 py-8 space-y-6"><div className="flex flex-wrap justify-between items-end gap-4"><div><span className="text-[#C7754E] text-xs tracking-[.24em] uppercase">Curated journeys</span><h2 className="font-editorial text-4xl sm:text-5xl mt-2">Explore incredible India.</h2><p className="text-sm opacity-80 mt-2">Start close to home, or discover the world on your terms.</p></div><Link to="/studio" className="bg-[#142D27] text-white px-5 py-3 rounded-xl font-semibold">Build a journey →</Link></div><div className="grid grid-cols-2 md:grid-cols-3 gap-4">{[{name:'Munnar',title:'Hill country',sub:'Tea gardens · nature'},{name:'Goa',title:'Coastal escapes',sub:'Beaches · food'},{name:'Jaipur',title:'Royal heritage',sub:'Palaces · culture'},{name:'Ladakh',title:'Adventure',sub:'Mountains · road trips'},{name:'Kerala',title:'Slow travel',sub:'Backwaters · wellness'},{name:'Udaipur',title:'Romantic retreats',sub:'Lakes · architecture'}].map(d=><Link key={d.name} to="/itinerary" state={{destination_name:d.name}} className="group relative overflow-hidden rounded-2xl h-56 bg-[#142D27] text-white"><DestinationImage name={d.name} sizes="(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 380px" /><div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent"/><div className="absolute bottom-4 left-4"><p className="text-[10px] uppercase tracking-widest">{d.name}</p><h3 className="font-editorial text-2xl">{d.title}</h3><p className="text-xs">{d.sub}</p></div></Link>)}</div><div className="flex flex-wrap gap-3 text-sm"><Link className="underline" to="/discover">Live place explorer</Link><Link className="underline" to="/flights">Flight offers</Link><Link className="underline" to="/compare">Compare destinations</Link></div></section>
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#CBB89E]/45 dark:border-[#CBB89E]/15 pb-5">
           <div className="space-y-1.5">

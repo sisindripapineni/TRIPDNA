@@ -35,7 +35,7 @@ const RecommendationPage = () => {
 
   const [recommendations, setRecommendations] = useState([]);
   const [international,setInternational]=useState([]);
-  const interestPhoto={Beach:'Goa',Mountain:'Manali',Adventure:'Ladakh',Cultural:'Jaipur',Historical:'Rome',Luxury:'Dubai',Family:'Singapore',Wildlife:'Kerala',Nightlife:'Tokyo',Food:'Kyoto',Photography:'Munnar',Shopping:'Paris'};
+  const interestPhoto={Beach:'Goa',Mountain:'Manali',Adventure:'Ladakh',Cultural:'Jaipur',Historical:'Rome',Luxury:'Dubai',Family:'Singapore',Wildlife:'Wildlife',Nightlife:'Tokyo',Food:'Kyoto',Photography:'Photography',Shopping:'Paris'};
   const [loading, setLoading] = useState(false);
   const [errorState, setErrorState] = useState(false);
   const [selectedDest, setSelectedDest] = useState(null);
@@ -330,7 +330,7 @@ const RecommendationPage = () => {
                         onClick={() => toggleInterest(item)}
                         aria-pressed={isSelected} className={`relative overflow-hidden h-36 rounded-2xl border-2 text-white ${isSelected?'border-[#C7754E] ring-2 ring-[#C7754E]/50':'border-transparent'}`}
                       >
-                        <div className="absolute inset-0"><DestinationImage name={interestPhoto[item]}/></div><div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"/><span className="absolute bottom-3 left-3 font-semibold">{item}</span>{isSelected&&<CheckCircle2 className="absolute right-3 top-3 w-6 h-6 bg-[#142D27] rounded-full"/>}
+                        <div className="absolute inset-0"><DestinationImage name={interestPhoto[item]} priority /></div><div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent"/><span className="absolute bottom-3 left-3 font-semibold">{item}</span>{isSelected&&<CheckCircle2 className="absolute right-3 top-3 w-6 h-6 bg-[#142D27] rounded-full"/>}
                       </button>
                     );
                   })}

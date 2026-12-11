@@ -41,8 +41,18 @@ export const CURATED_DESTINATION_MEDIA = {
     credit: 'Unsplash Curated',
   },
   manali: {
-    url: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1000&q=80',
-    label: 'Himalayan Valley, Manali, Himachal Pradesh, India',
+    url: 'https://images.unsplash.com/photo-1701517857774-ce9c3c07bd39?auto=format&fit=crop&w=1000&q=80',
+    label: 'Himalayan Valley, Manali & Solang Valley, India',
+    credit: 'Unsplash Curated',
+  },
+  shimla: {
+    url: 'https://images.unsplash.com/photo-1701517857774-ce9c3c07bd39?auto=format&fit=crop&w=1000&q=80',
+    label: 'Shimla Mountain Ridge, Himachal Pradesh, India',
+    credit: 'Unsplash Curated',
+  },
+  kavaratti: {
+    url: 'https://images.unsplash.com/photo-1728042743603-e84b7f033050?auto=format&fit=crop&w=1000&q=80',
+    label: 'Coral Lagoon, Kavaratti Island, Lakshadweep, India',
     credit: 'Unsplash Curated',
   },
   maui: {
@@ -56,8 +66,8 @@ export const CURATED_DESTINATION_MEDIA = {
     credit: 'Unsplash Curated',
   },
   phuket: {
-    url: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=1000&q=80',
-    label: 'Limestone Karsts, Phuket, Thailand',
+    url: 'https://images.unsplash.com/photo-1728042743603-e84b7f033050?auto=format&fit=crop&w=1000&q=80',
+    label: 'Tropical Coral Coastline, Phuket, Thailand',
     credit: 'Unsplash Curated',
   },
   paris: {
@@ -90,9 +100,44 @@ export const CURATED_DESTINATION_MEDIA = {
     label: 'Alleppey Backwaters, Kerala, India',
     credit: 'Unsplash Curated',
   },
+  alleppey: {
+    url: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
+    label: 'Alleppey (Alappuzha) Backwaters, Kerala, India',
+    credit: 'Unsplash Curated',
+  },
+  alappuzha: {
+    url: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
+    label: 'Alappuzha Backwaters, Kerala, India',
+    credit: 'Unsplash Curated',
+  },
   munnar: {
-    url: 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=1000&q=80',
-    label: 'Tea Estates, Munnar, Kerala, India',
+    url: 'https://images.unsplash.com/photo-1580818135730-ebd11086660b?auto=format&fit=crop&w=1000&q=80',
+    label: 'Tea Plantations & Hills, Munnar, Kerala, India',
+    credit: 'Unsplash Curated',
+  },
+  trains: {
+    url: 'https://images.unsplash.com/photo-1613297595628-6a29bb7fd0a6?auto=format&fit=crop&w=1000&q=80',
+    label: 'Scenic Express Railway Route, India',
+    credit: 'Unsplash Curated',
+  },
+  wildlife: {
+    url: 'https://images.unsplash.com/photo-1536338729550-ae9a17e9b81e?auto=format&fit=crop&w=1000&q=80',
+    label: 'Wildlife Sanctuary & Forest Habitat, India',
+    credit: 'Unsplash Curated',
+  },
+  photography: {
+    url: 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1000&q=80',
+    label: 'Scenic Mountain Summit Photography',
+    credit: 'Unsplash Curated',
+  },
+  varanasi: {
+    url: 'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1000&q=80',
+    label: 'Historic Ghats of Varanasi, India',
+    credit: 'Unsplash Curated',
+  },
+  mumbai: {
+    url: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=1000&q=80',
+    label: 'Marine Drive & Gateway Coastline, Mumbai, India',
     credit: 'Unsplash Curated',
   },
   goa: {
@@ -181,52 +226,66 @@ export const CLIMATE_CURATED_MEDIA = {
 };
 
 export const HERO_FEATURE_MEDIA = {
-  url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1600&q=80',
+  url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=75',
   label: 'Editorial Alpine Lake & Mountain Passage at Dawn',
   credit: 'Unsplash Curated',
 };
 
+export function optimizeUnsplashUrl(url, width = 640, quality = 75) {
+  if (!url || !url.includes('images.unsplash.com')) return url;
+  let out = url;
+  out = /[?&]w=\d+/.test(out) ? out.replace(/([?&]w=)\d+/, `$1${width}`) : `${out}${out.includes('?') ? '&' : '?'}w=${width}`;
+  out = /[?&]q=\d+/.test(out) ? out.replace(/([?&]q=)\d+/, `$1${quality}`) : `${out}&q=${quality}`;
+  return out;
+}
+
 export function findCuratedMedia(name = '', climate = '', fallbackUrl = '') {
   if (fallbackUrl && fallbackUrl.startsWith('http')) {
     return {
-      url: fallbackUrl,
+      url: optimizeUnsplashUrl(fallbackUrl, 800, 75),
       label: name || 'Destination Landscape',
       credit: 'Catalog Media',
       sourceState: 'cached',
     };
   }
 
-  const lower = (name || '').toLowerCase();
-  for (const [key, entry] of Object.entries(CURATED_DESTINATION_MEDIA)) {
-    if (lower.includes(key)) {
-      return {
-        url: entry.url,
-        label: entry.label,
-        credit: entry.credit,
-        sourceState: 'cached',
-      };
+  const normalizedFull = (name || '')
+    .toLowerCase()
+    .replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const primaryPart = normalizedFull.split(',')[0].trim();
+
+  // Match primary city/attraction name before broader state/region keys (so "Munnar, Kerala" never hits "kerala")
+  const orderedEntries = Object.entries(CURATED_DESTINATION_MEDIA).sort((a, b) => b[0].length - a[0].length);
+  for (const target of (primaryPart && primaryPart !== normalizedFull ? [primaryPart, normalizedFull] : [normalizedFull])) {
+    for (const [key, entry] of orderedEntries) {
+      if (target.includes(key)) {
+        return {
+          url: optimizeUnsplashUrl(entry.url, 800, 75),
+          label: entry.label,
+          credit: entry.credit,
+          sourceState: 'cached',
+        };
+      }
     }
   }
 
   const climateMatch = CLIMATE_CURATED_MEDIA[climate] || CLIMATE_CURATED_MEDIA.Temperate;
   return {
-    url: climateMatch.url,
+    url: optimizeUnsplashUrl(climateMatch.url, 800, 75),
     label: `Illustrative travel landscape — ${climateMatch.label}`,
     credit: 'Unsplash Curated',
     sourceState: 'cached',
   };
 }
 
-export function buildResponsiveUnsplashSrcSet(url) {
+export function buildResponsiveUnsplashSrcSet(url, isHero = false) {
   if (!url || !url.includes('images.unsplash.com')) return undefined;
-  const makeSized = (width) => {
-    if (/[?&]w=\d+/.test(url)) {
-      return url.replace(/([?&]w=)\d+/, `$1${width}`);
-    }
-    const sep = url.includes('?') ? '&' : '?';
-    return `${url}${sep}w=${width}`;
-  };
-  return `${makeSized(480)} 480w, ${makeSized(800)} 800w, ${makeSized(1200)} 1200w`;
+  if (isHero) {
+    return `${optimizeUnsplashUrl(url, 480, 72)} 480w, ${optimizeUnsplashUrl(url, 800, 75)} 800w, ${optimizeUnsplashUrl(url, 1200, 75)} 1200w`;
+  }
+  return `${optimizeUnsplashUrl(url, 360, 72)} 360w, ${optimizeUnsplashUrl(url, 560, 74)} 560w, ${optimizeUnsplashUrl(url, 800, 75)} 800w`;
 }
 
 export async function resolveDestinationMedia({name,country,climate,fallbackUrl}) {return findCuratedMedia(name,climate,fallbackUrl);}

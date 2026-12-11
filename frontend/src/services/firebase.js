@@ -20,6 +20,14 @@ import {
   onMessage,
   isSupported as isMessagingSupported,
 } from 'firebase/messaging';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut as firebaseSignOut,
+} from 'firebase/auth';
 
 export const CONSENT_STORAGE_KEY = 'tripdna_analytics_consent';
 export const FCM_TOKEN_STORAGE_KEY = 'tripdna_fcm_token';
@@ -511,5 +519,94 @@ export async function listenForegroundMessages(callback, deps = {}) {
     return onMsgFn(cachedMessaging, callback);
   } catch {
     return () => {};
+  }
+}
+
+// ── Firebase Google Authentication (Spark Free Plan + Flask JWT Bridge) ───────
+
+export async function signInWithGoogle(deps = {}) {
+  const app = ensureFirebaseApp(deps);
+  if (!app) {
+    return {
+      ok: false,
+      status: 'not_configured',
+      error: 'Google Sign-In is unavailable because Firebase configuration is incomplete.',
+    };
+  }
+  try {
+    const getAuthFn = deps.getAuth || getAuth;
+    const ProviderCls = deps.GoogleAuthProvider || GoogleAuthProvider;
+    const popupFn = deps.signInWithPopup || signInWithPopup;
+    const redirectFn = deps.signInWithRedirect || signInWithRedirect;
+    const auth = getAuthFn(app);
+    const provider = new ProviderCls();
+    if (typeof provider.setCustomParameters === 'function') {
+      provider.setCustomParameters({ prompt: 'select_account' });
+    }
+    try {
+      const result = await popupFn(auth, provider);
+      const idToken = await result.user.getIdToken();
+      return {
+        ok: true,
+        idToken,
+        profile: {
+          name: result.user.displayName || '',
+          email: result.user.email || '',
+          photoURL: result.user.photoURL || '',
+        },
+      };
+    } catch (popupErr) {
+      const code = String(popupErr?.code || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { ok: false, status: 'cancelled', error: 'Google sign-in popup was closed.' };
+      }
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        await redirectFn(auth, provider);
+        return { ok: false, status: 'redirecting', error: 'Redirecting to Google sign-in...' };
+      }
+      return {
+        ok: false,
+        status: 'error',
+        error: 'Unable to complete Google sign-in. Please verify authorized domains or try email sign-in.',
+      };
+    }
+  } catch {
+    return { ok: false, status: 'error', error: 'Google sign-in initialization failed cleanly.' };
+  }
+}
+
+export async function checkGoogleRedirectResult(deps = {}) {
+  const app = ensureFirebaseApp(deps);
+  if (!app) return null;
+  try {
+    const getAuthFn = deps.getAuth || getAuth;
+    const redirectResFn = deps.getRedirectResult || getRedirectResult;
+    const auth = getAuthFn(app);
+    const result = await redirectResFn(auth);
+    if (!result?.user) return null;
+    const idToken = await result.user.getIdToken();
+    return {
+      ok: true,
+      idToken,
+      profile: {
+        name: result.user.displayName || '',
+        email: result.user.email || '',
+        photoURL: result.user.photoURL || '',
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function signOutFirebaseAuth(deps = {}) {
+  try {
+    const app = ensureFirebaseApp(deps);
+    if (!app) return;
+    const getAuthFn = deps.getAuth || getAuth;
+    const signOutFn = deps.firebaseSignOut || firebaseSignOut;
+    await signOutFn(getAuthFn(app));
+  } catch {
+    // ignore cleanly so TripDNA logout always succeeds
   }
 }

@@ -1,17 +1,9 @@
 import json
+from helpers import auth_headers_for
 
 
 def _signup_login(client, name):
-    client.post('/api/auth/signup', json={
-        'username': name,
-        'email': f'{name}@example.com',
-        'password': 'Password123!',
-    })
-    res = client.post('/api/auth/login', json={
-        'email': f'{name}@example.com',
-        'password': 'Password123!',
-    })
-    return {'Authorization': f"Bearer {res.get_json()['token']}"}
+    return auth_headers_for(client, username=name, email=f'{name}@example.com', password='Password123!')
 
 
 def test_push_register_status_and_unsubscribe(client):

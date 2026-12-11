@@ -2,7 +2,8 @@ import sys
 import os
 import pytest
 
-# Add backend root to sys.path
+# Add backend root and tests directory to sys.path
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 os.environ['DATABASE_URL']='sqlite:///:memory:'

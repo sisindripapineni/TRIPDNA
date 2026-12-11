@@ -118,7 +118,7 @@ VERIFIED_DESTINATIONS = [
         "travel_type": ["Mountain", "Cultural", "Family", "Photography"],
         "activities": ["Eravikulam National Park", "KDHP Tea Museum", "Mattupetty Dam Boating", "Top Station Viewpoint"],
         "best_season": "September - March", "avg_cost": 48,
-        "image_url": "https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=1000&q=80",
+        "image_url": "https://images.unsplash.com/photo-1580818135730-ebd11086660b?auto=format&fit=crop&w=1000&q=80",
         "description": "Cool Western Ghats hill town in Kerala surrounded by rolling tea plantations, misty valleys, and shola forests.",
         "tags": ["india", "munnar", "kerala", "tea", "hills", "western ghats"],
         "hotels": [
@@ -138,7 +138,7 @@ VERIFIED_DESTINATIONS = [
         "travel_type": ["Mountain", "Adventure", "Family", "Solo"],
         "activities": ["Solang Valley Ropeway", "Atal Tunnel & Sissu Excursion", "Old Manali Cafe Walk", "Hadimba Devi Temple"],
         "best_season": "October - June", "avg_cost": 45,
-        "image_url": "https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1000&q=80",
+        "image_url": "https://images.unsplash.com/photo-1701517857774-ce9c3c07bd39?auto=format&fit=crop&w=1000&q=80",
         "description": "High-altitude Himalayan valley town in Himachal Pradesh serving as a base for snow sports in Solang Valley and drives through Atal Tunnel.",
         "tags": ["india", "manali", "himachal", "himalayas", "snow", "adventure"],
         "hotels": [
@@ -298,7 +298,7 @@ VERIFIED_DESTINATIONS = [
         "travel_type": ["Beach", "Adventure", "Family", "Cultural"],
         "activities": ["Phang Nga Bay Longtail Cruise", "Old Phuket Town Walk", "Kata Noi Swimming", "Big Buddha Overlook"],
         "best_season": "November - April", "avg_cost": 55,
-        "image_url": "https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=1000&q=80",
+        "image_url": "https://images.unsplash.com/photo-1728042743603-e84b7f033050?auto=format&fit=crop&w=1000&q=80",
         "description": "Andaman Sea island linking limestone karst bays, Sino-Portuguese architecture in Old Phuket Town, and sheltered sandy coves.",
         "tags": ["thailand", "phuket", "andaman", "beach", "island", "tropical"],
         "hotels": [
@@ -574,6 +574,44 @@ VERIFIED_DESTINATIONS = [
 ]
 
 
+def _ensure_user_columns():
+    """Idempotently add production auth columns to existing users table across SQLite and PostgreSQL."""
+    try:
+        inspector = inspect(db.engine)
+        if 'users' not in inspector.get_table_names():
+            return
+        cols = {col['name'] for col in inspector.get_columns('users')}
+        is_pg = db.engine.dialect.name == 'postgresql'
+        ts_type = 'TIMESTAMP'
+        bool_type = 'BOOLEAN DEFAULT FALSE' if is_pg else 'BOOLEAN DEFAULT 0'
+        migrations = [
+            ('full_name', 'VARCHAR(120)'),
+            ('email_verified', bool_type),
+            ('firebase_uid', 'VARCHAR(128)'),
+            ('auth_provider', "VARCHAR(32) DEFAULT 'password'"),
+            ('terms_accepted_at', ts_type),
+            ('privacy_accepted_at', ts_type),
+            ('last_login_at', ts_type),
+            ('token_version', 'INTEGER DEFAULT 1'),
+        ]
+        newly_added = set()
+        for col_name, col_type in migrations:
+            if col_name not in cols:
+                db.session.execute(text(f'ALTER TABLE users ADD COLUMN {col_name} {col_type}'))
+                newly_added.add(col_name)
+        db.session.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users(firebase_uid)'))
+        if 'email_verified' in newly_added:
+            # Preserve seamless access for existing pre-migration user accounts
+            db.session.execute(text("UPDATE users SET email_verified = TRUE WHERE email_verified IS NULL OR email_verified = FALSE"))
+        if 'token_version' in newly_added:
+            db.session.execute(text("UPDATE users SET token_version = 1 WHERE token_version IS NULL"))
+        if 'auth_provider' in newly_added:
+            db.session.execute(text("UPDATE users SET auth_provider = 'password' WHERE auth_provider IS NULL"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 def _ensure_destination_columns():
     """Idempotently add new Destination metadata columns across SQLite and PostgreSQL."""
     try:
@@ -621,6 +659,7 @@ def _merged_catalog():
 
 def seed_database():
     db.create_all()
+    _ensure_user_columns()
     _ensure_destination_columns()
 
     # 1. Create Default Users if not exists
@@ -667,8 +706,14 @@ def seed_database():
     )
     review_avg_by_id = {dest_id: round(avg_val, 1) for dest_id, cnt, avg_val in review_rows if cnt > 0}
 
-    # Fast path when database is already synchronized with full India catalog
-    if len(existing_by_name) >= len(catalog) and all(
+    # Fast path when database is already synchronized with full India catalog & updated media URLs
+    catalog_by_name = {entry['name']: entry for entry in catalog}
+    media_in_sync = all(
+        existing_by_name.get(nm) and existing_by_name[nm].image_url == catalog_by_name[nm]['image_url']
+        for nm in ('Munnar', 'Manali', 'Shimla', 'Kavaratti Island')
+        if nm in catalog_by_name
+    )
+    if media_in_sync and len(existing_by_name) >= len(catalog) and all(
         existing_by_name.get(entry['name']) and existing_by_name[entry['name']].source_reference
         for entry in catalog[:5]
     ) and existing_by_name.get(catalog[-1]['name']):

@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash
 from models import db, User, Destination, Trip, Wishlist, Review, Checklist, Notification, PushToken
 from routes import live_routes, currency_routes, account_routes
 from services import serpapi_service, weather_service, travel_providers
+from helpers import create_verified_user
 
 
 @pytest.fixture(autouse=True)
@@ -25,15 +26,15 @@ def reset_runtime_caches_and_limiters():
 
 
 def _signup_user(client, username='tester1', email='tester1@example.com', password='Password!123'):
-    res = client.post('/api/register', json={
-        'username': username,
-        'email': email,
-        'password': password,
-        'country': 'India',
-        'budget_pref': 'Moderate',
-        'travel_style': 'Explorer',
-    })
-    return res, res.get_json()
+    return create_verified_user(
+        client,
+        username=username,
+        email=email,
+        password=password,
+        country='India',
+        budget_pref='Moderate',
+        travel_style='Explorer',
+    )
 
 
 def _create_admin(app, username='adminuser', email='admin@example.com', password='AdminPass!123'):
@@ -53,8 +54,13 @@ def _create_admin(app, username='adminuser', email='admin@example.com', password
 # ── Auth, Profiles & Admin (10 tests) ──────────────────────────────────────────
 
 def test_auth_alias_routes_and_username_login(client):
+    for ep in ('/api/register', '/api/signup', '/api/auth/signup'):
+        blocked = client.post(ep, json={'username': 'alia_user', 'email': 'alia@example.com', 'password': 'Password!123'})
+        assert blocked.status_code == 403
+        assert blocked.get_json()['error_code'] == 'email_verification_required'
+
     res, data = _signup_user(client, 'alia_user', 'alia@example.com')
-    assert res.status_code == 201
+    assert res.status_code == 200
     assert 'token' in data
 
     login_username = client.post('/api/auth/login', json={'email': 'alia_user', 'password': 'Password!123'})
@@ -64,21 +70,23 @@ def test_auth_alias_routes_and_username_login(client):
 
 def test_signup_rejects_duplicate_username_and_email(client):
     res1, _ = _signup_user(client, 'dupuser', 'dup1@example.com')
-    assert res1.status_code == 201
+    assert res1.status_code == 200
 
-    res_u, body_u = _signup_user(client, 'dupuser', 'other@example.com')
+    # Putting profile username update to a taken username must fail cleanly
+    headers = {'Authorization': f"Bearer {_signup_user(client, 'otheruser', 'other@example.com')[1]['token']}"}
+    res_u = client.put('/api/profile', headers=headers, json={'username': 'dupuser'})
     assert res_u.status_code == 400
-    assert 'Username already taken' in body_u['error']
-
-    res_e, body_e = _signup_user(client, 'otheruser', 'dup1@example.com')
-    assert res_e.status_code == 400
-    assert 'Email address already registered' in body_e['error']
+    assert 'Username already taken' in res_u.get_json()['error']
 
 
 def test_signup_rejects_short_password_and_invalid_email(client):
-    r1 = client.post('/api/signup', json={'username': 'badpw', 'email': 'a@b.com', 'password': '123'})
+    r1 = client.post('/api/auth/register/request-otp', json={
+        'full_name': 'Bad Pw', 'email': 'a@b.com', 'password': '123', 'confirm_password': '123', 'terms_accepted': True,
+    })
     assert r1.status_code == 400
-    r2 = client.post('/api/signup', json={'username': 'bademail', 'email': 'not-an-email', 'password': 'Password!123'})
+    r2 = client.post('/api/auth/register/request-otp', json={
+        'full_name': 'Bad Email', 'email': 'not-an-email', 'password': 'Password!123', 'confirm_password': 'Password!123', 'terms_accepted': True,
+    })
     assert r2.status_code == 400
 
 

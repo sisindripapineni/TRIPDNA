@@ -1,6 +1,8 @@
 name: Prepare GitHub Pages Frontend & QA Reports
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -65,6 +67,10 @@ jobs:
           mkdir -p frontend/dist/qa-reports
           cp -r reports/* frontend/dist/qa-reports/
           cp frontend/dist/index.html frontend/dist/404.html
+          for route in explorer flights trains stays recommend studio compare itinerary budget map login signup forgot-password recover dashboard profile wishlist checklist notifications admin live discover; do
+            mkdir -p "frontend/dist/$route"
+            cp frontend/dist/index.html "frontend/dist/$route/index.html"
+          done
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -309,7 +309,7 @@ export default function TrainsPage() {
   return (
     <PageTransition className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <PlannerHero
-        destination={destStation.city || 'Varanasi'}
+        destination="trains"
         eyebrow="TripDNA Rail · RailCore Indian Railways"
         title="Travel across India by rail."
         subtitle="Live Indian Railways schedules, fares, and running status powered by RailCore with local station search and official IRCTC booking links."

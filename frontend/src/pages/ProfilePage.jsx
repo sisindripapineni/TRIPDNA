@@ -4,15 +4,24 @@ import { useNotification } from '../context/NotificationContext';
 import { useLocalization } from '../context/LocalizationContext';
 import PageTransition from '../components/PageTransition';
 import DataStateBadge from '../components/DataStateBadge';
-import { Save } from 'lucide-react';
+import { GoogleSignInButton } from '../components/AuthUiComponents';
+import { signInWithGoogle } from '../services/firebase';
+import { CheckCircle2, LogOut, Save, ShieldCheck, Unlink } from 'lucide-react';
 
 const ProfilePage = () => {
-  const { user, updateProfile } = useAuth();
+  const {
+    user,
+    updateProfile,
+    linkGoogleToCurrentUser,
+    unlinkGoogleFromCurrentUser,
+    logoutAllDevices,
+  } = useAuth();
   const { addToast } = useNotification();
   const { formatMoney } = useLocalization();
 
   const [username, setUsername] = useState(user?.username || '');
-  const [email, setEmail] = useState(user?.email || '');
+  const [fullName, setFullName] = useState(user?.full_name || user?.username || '');
+  const [email] = useState(user?.email || '');
   const [age, setAge] = useState(user?.age || 28);
   const [gender, setGender] = useState(user?.gender || 'Female');
   const [country, setCountry] = useState(user?.country || 'India');
@@ -24,13 +33,14 @@ const ProfilePage = () => {
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
   );
   const [loading, setLoading] = useState(false);
+  const [securityBusy, setSecurityBusy] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     const res = await updateProfile({
       username,
-      email,
+      full_name: fullName,
       age: parseInt(age, 10),
       gender,
       country,
@@ -46,6 +56,39 @@ const ProfilePage = () => {
     } else {
       addToast(res.error, 'error');
     }
+  };
+
+  const handleLinkGoogle = async () => {
+    setSecurityBusy(true);
+    const gRes = await signInWithGoogle();
+    if (!gRes.ok) {
+      setSecurityBusy(false);
+      if (gRes.status !== 'cancelled' && gRes.status !== 'redirecting') addToast(gRes.error, 'error');
+      return;
+    }
+    const res = await linkGoogleToCurrentUser(gRes.idToken);
+    setSecurityBusy(false);
+    if (res.success) {
+      if (res.user?.profile_pic) setProfilePic(res.user.profile_pic);
+      if (res.user?.full_name) setFullName(res.user.full_name);
+      addToast(res.message || 'Google Sign-In linked cleanly.', 'success');
+    } else {
+      addToast(res.error, 'error');
+    }
+  };
+
+  const handleUnlinkGoogle = async () => {
+    setSecurityBusy(true);
+    const res = await unlinkGoogleFromCurrentUser();
+    setSecurityBusy(false);
+    addToast(res.success ? res.message : res.error, res.success ? 'success' : 'error');
+  };
+
+  const handleLogoutAll = async () => {
+    setSecurityBusy(true);
+    await logoutAllDevices();
+    setSecurityBusy(false);
+    addToast('Signed out from all devices cleanly.', 'info');
   };
 
   return (
@@ -86,7 +129,18 @@ const ProfilePage = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6C746F] dark:text-[#CBB89E] mb-1.5">
+                Full Name
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl editorial-input text-sm"
+              />
+            </div>
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6C746F] dark:text-[#CBB89E] mb-1.5">
                 Username
@@ -100,13 +154,13 @@ const ProfilePage = () => {
             </div>
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#6C746F] dark:text-[#CBB89E] mb-1.5">
-                Email Address
+                Email Address {user?.email_verified ? '· Verified' : ''}
               </label>
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl editorial-input text-sm"
+                readOnly
+                className="w-full px-4 py-2.5 rounded-xl editorial-input text-sm opacity-80 cursor-not-allowed"
               />
             </div>
           </div>
@@ -212,6 +266,68 @@ const ProfilePage = () => {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Account Security & Google Identity Management */}
+      <div className="editorial-panel rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-editorial text-2xl font-semibold flex items-center gap-2 text-[#171A18] dark:text-[#F6F3EB]">
+              <ShieldCheck className="w-5 h-5 text-[#C7754E]" /> Sign-In Methods &amp; Session Security
+            </h2>
+            <p className="text-xs text-[#6C746F] dark:text-[#CBB89E]">
+              Manage your connected Google identity and active device sessions cleanly.
+            </p>
+          </div>
+          {user?.email_verified && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Email Verified
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center p-4 rounded-2xl bg-[#EFEAE0]/60 dark:bg-[#142D27]/40 border border-[#CBB89E]/45 dark:border-[#CBB89E]/15">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[#171A18] dark:text-[#F6F3EB]">Google Authentication</p>
+            <p className="text-xs text-[#6C746F] dark:text-[#CBB89E]">
+              {user?.google_linked
+                ? 'Connected to your Google account (matching email ownership verified).'
+                : 'Not linked yet. Link your matching Google email for faster sign-in.'}
+            </p>
+          </div>
+          <div className="flex justify-end">
+            {user?.google_linked ? (
+              <button
+                type="button"
+                onClick={handleUnlinkGoogle}
+                disabled={securityBusy || !user?.has_password}
+                title={!user?.has_password ? 'Set a password via Forgot Password before unlinking Google' : 'Unlink Google Sign-In'}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-[#CBB89E] text-xs font-semibold hover:border-[#C7754E] disabled:opacity-50"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                {user?.has_password ? 'Unlink Google Account' : 'Set Password First to Unlink'}
+              </button>
+            ) : (
+              <div className="w-full sm:w-56">
+                <GoogleSignInButton onClick={handleLinkGoogle} loading={securityBusy} label="Link Google Account" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-[#6C746F] dark:text-[#CBB89E]">
+            Revoke all existing authentication tokens across phones, laptops, and browsers immediately.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogoutAll}
+            disabled={securityBusy}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#C7754E]/60 text-[#C7754E] hover:bg-[#C7754E] hover:text-white text-xs font-semibold transition-colors disabled:opacity-50"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out All Devices
+          </button>
+        </div>
       </div>
     </PageTransition>
   );

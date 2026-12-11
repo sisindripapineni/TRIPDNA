@@ -23,12 +23,21 @@ class User(db.Model):
     climate_pref = db.Column(db.String(50), default='Tropical')
     travel_history = db.Column(db.Text, default='[]') # JSON array of visited places
     profile_pic = db.Column(db.String(500), default='https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80')
+    full_name = db.Column(db.String(120), nullable=True)
+    email_verified = db.Column(db.Boolean, default=False)
+    firebase_uid = db.Column(db.String(128), unique=True, nullable=True, index=True)
+    auth_provider = db.Column(db.String(32), default='password')
+    terms_accepted_at = db.Column(db.DateTime, nullable=True)
+    privacy_accepted_at = db.Column(db.DateTime, nullable=True)
+    last_login_at = db.Column(db.DateTime, nullable=True)
+    token_version = db.Column(db.Integer, default=1)
     created_at = db.Column(db.DateTime, default=get_utc_now)
 
     def to_dict(self):
         return {
             'id': self.id,
             'username': self.username,
+            'full_name': self.full_name or self.username,
             'email': self.email,
             'role': self.role,
             'age': self.age,
@@ -39,7 +48,12 @@ class User(db.Model):
             'climate_pref': self.climate_pref,
             'travel_history': json.loads(self.travel_history) if self.travel_history else [],
             'profile_pic': self.profile_pic,
-            'created_at': self.created_at.isoformat()
+            'email_verified': bool(self.email_verified),
+            'auth_provider': self.auth_provider or 'password',
+            'google_linked': bool(self.firebase_uid),
+            'has_password': bool(self.password_hash and not str(self.password_hash).startswith('!oauth_only:')),
+            'last_login_at': self.last_login_at.isoformat() if self.last_login_at else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
         }
 
 class Destination(db.Model):
@@ -294,3 +308,21 @@ class PushToken(db.Model):
             'token_preview': preview,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
+
+
+class EmailOtpChallenge(db.Model):
+    __tablename__ = 'email_otp_challenges'
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), nullable=False, index=True)
+    purpose = db.Column(db.String(32), nullable=False, index=True)
+    nonce = db.Column(db.String(64), nullable=False)
+    code_hash = db.Column(db.String(128), nullable=False)
+    payload_json = db.Column(db.Text, nullable=True)
+    attempts = db.Column(db.Integer, default=0, nullable=False)
+    max_attempts = db.Column(db.Integer, default=5, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    invalidated = db.Column(db.Boolean, default=False, nullable=False)
+    request_ip = db.Column(db.String(64), nullable=True)
+    created_at = db.Column(db.DateTime, default=get_utc_now, nullable=False)

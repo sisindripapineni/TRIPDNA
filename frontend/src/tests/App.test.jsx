@@ -184,12 +184,19 @@ describe('Navigation, Auth, Theme & UI States (18 tests)', () => {
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'wrongpass' } });
     fireEvent.click(screen.getByRole('button', { name: /Sign In/i }));
 
-    expect(await screen.findByText('Invalid credentials.')).toBeInTheDocument();
+    const alerts = await screen.findAllByText('Invalid credentials.');
+    expect(alerts.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('FE-12: SignupPage submits registration form with budget tier and travel style', async () => {
-    const postSpy = vi.spyOn(API, 'post').mockResolvedValue({
-      data: { token: 'new_jwt', user: { id: 9, username: 'kavya', role: 'user' } },
+  it('FE-12: SignupPage validates fields and submits verified two-step OTP registration', async () => {
+    const postSpy = vi.spyOn(API, 'post').mockImplementation((url) => {
+      if (url === '/auth/register/request-otp') {
+        return Promise.resolve({ data: { message: 'Code sent', cooldown_seconds: 60 } });
+      }
+      if (url === '/auth/register/verify-otp') {
+        return Promise.resolve({ data: { token: 'new_jwt', user: { id: 9, username: 'kavya', full_name: 'Kavya Nair', role: 'user' } } });
+      }
+      return Promise.resolve({ data: {} });
     });
 
     const { container } = renderWithProviders(
@@ -200,17 +207,35 @@ describe('Navigation, Auth, Theme & UI States (18 tests)', () => {
       { initialEntries: ['/signup'] }
     );
 
-    const inputs = container.querySelectorAll('input');
-    fireEvent.change(inputs[0], { target: { value: 'kavya' } });
-    fireEvent.change(inputs[1], { target: { value: 'kavya@example.com' } });
-    fireEvent.change(inputs[2], { target: { value: 'Password!123' } });
+    fireEvent.change(screen.getByPlaceholderText('Aarav Sharma'), { target: { value: 'Kavya Nair' } });
+    fireEvent.change(screen.getByPlaceholderText('aarav@example.com'), { target: { value: 'kavya@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Minimum 8 characters'), { target: { value: 'Password!123' } });
+    fireEvent.change(screen.getByPlaceholderText('Re-enter password'), { target: { value: 'Password!123' } });
+    fireEvent.click(container.querySelector('input[type="checkbox"]'));
     fireEvent.submit(container.querySelector('form'));
 
-    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/register', expect.objectContaining({
-      username: 'kavya',
-      email: 'kavya@example.com',
-      password: 'Password!123',
-    })));
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith(
+        '/auth/register/request-otp',
+        expect.objectContaining({
+          full_name: 'Kavya Nair',
+          email: 'kavya@example.com',
+          terms_accepted: true,
+        })
+      )
+    );
+
+    const otpInput = await screen.findByPlaceholderText('000000');
+    fireEvent.change(otpInput, { target: { value: '482913' } });
+    fireEvent.submit(container.querySelector('form'));
+
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith('/auth/register/verify-otp', {
+        email: 'kavya@example.com',
+        otp: '482913',
+        remember_me: true,
+      })
+    );
     expect(await screen.findByText('Passport Created')).toBeInTheDocument();
   });
 

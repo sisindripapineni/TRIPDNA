@@ -242,6 +242,8 @@ def autocomplete_destinations():
             'district': d.district,
             'country': d.country,
             'category': d.category or 'Destination',
+            'climate': d.climate,
+            'image_url': d.image_url,
             'latitude': d.latitude,
             'longitude': d.longitude,
             'nearest_airport': d.nearest_airport,

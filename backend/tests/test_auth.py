@@ -1,20 +1,30 @@
 import json
 
+from helpers import create_verified_user
+
 def test_signup_and_login(client):
-    # Test User Registration
-    signup_payload = {
+    # Legacy unverified direct signup endpoint must be blocked
+    legacy_payload = {
         "username": "testexplorer",
         "email": "testexplorer@tripdna.com",
         "password": "SecurePassword123!",
-        "budget_pref": "Moderate",
-        "travel_style": "Solo Traveler",
-        "climate_pref": "Tropical"
     }
-    signup_res = client.post('/api/auth/signup', data=json.dumps(signup_payload), content_type='application/json')
-    assert signup_res.status_code == 201
-    signup_data = signup_res.get_json()
-    assert 'token' in signup_data
-    assert signup_data['user']['username'] == 'testexplorer'
+    legacy_res = client.post('/api/auth/signup', data=json.dumps(legacy_payload), content_type='application/json')
+    assert legacy_res.status_code == 403
+    assert legacy_res.get_json().get('error_code') == 'email_verification_required'
+
+    # Verified user login works cleanly
+    reg_res, reg_data = create_verified_user(
+        client,
+        username="testexplorer",
+        email="testexplorer@tripdna.com",
+        password="SecurePassword123!",
+        budget_pref="Moderate",
+        travel_style="Solo Traveler",
+    )
+    assert reg_res.status_code == 200
+    assert 'token' in reg_data
+    assert reg_data['user']['username'] == 'testexplorer'
 
     # Test User Login
     login_payload = {

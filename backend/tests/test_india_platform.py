@@ -1,20 +1,11 @@
 import json
 from datetime import date, timedelta
 from unittest.mock import patch
+from helpers import auth_headers_for
 
 
 def _auth_headers(client):
-    client.post('/api/auth/signup', json={
-        'username': 'india_tester',
-        'email': 'india_tester@example.com',
-        'password': 'Password123!',
-    })
-    res = client.post('/api/auth/login', json={
-        'email': 'india_tester@example.com',
-        'password': 'Password123!',
-    })
-    token = res.get_json()['token']
-    return {'Authorization': f'Bearer {token}'}
+    return auth_headers_for(client, username='india_tester', email='india_tester@example.com', password='Password123!')
 
 
 def test_india_destination_database_coverage(client):

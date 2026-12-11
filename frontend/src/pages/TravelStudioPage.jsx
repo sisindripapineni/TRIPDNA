@@ -146,7 +146,9 @@ export default function TravelStudioPage({ mode = 'studio', initialCategory = 'a
   const [weather, setWeather] = useState(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [selectedDestCoords, setSelectedDestCoords] = useState(null);
+  const [selectedDestItem, setSelectedDestItem] = useState(null);
   const weatherReqSeq = useRef(0);
+  const skipNextWeatherEffect = useRef(false);
   const [photo, setPhoto] = useState(null);
   const [route, setRoute] = useState(null);
   const [plan, setPlan] = useState(null);
@@ -241,6 +243,10 @@ export default function TravelStudioPage({ mode = 'studio', initialCategory = 'a
 
   useEffect(() => {
     if (!['studio', 'discover', 'live'].includes(mode)) return;
+    if (skipNextWeatherEffect.current) {
+      skipNextWeatherEffect.current = false;
+      return undefined;
+    }
     const trimmed = city.trim();
     if (!trimmed && !coords && !selectedDestCoords) {
       setWeather(null);
@@ -694,27 +700,39 @@ export default function TravelStudioPage({ mode = 'studio', initialCategory = 'a
                   <span className="block">Destination</span>
                   <DestinationAutocomplete
                     value={city}
-                    onChange={(raw) => {
+                    onChange={(raw, _formatted, item) => {
+                      if (item) return;
                       setCity(raw);
                       setCoords(null);
+                      setSelectedDestItem(null);
                       setSelectedDestCoords(null);
                       setPlaces(null);
-                      setWeather(null);
                       setPhoto(null);
                       setRoute(null);
+                      if (raw.trim().length >= 2) {
+                        setWeatherLoading(true);
+                      } else {
+                        setWeather(null);
+                      }
                     }}
                     onSelect={(item, formatted) => {
-                      setCity(formatted || item.name);
-                      setCoords(null);
-                      setSelectedDestCoords(
+                      const nextLabel = formatted || item.name;
+                      const nextCoords =
                         item?.latitude != null && item?.longitude != null
                           ? { latitude: item.latitude, longitude: item.longitude }
-                          : null
-                      );
+                          : null;
+                      skipNextWeatherEffect.current = true;
+                      setCity(nextLabel);
+                      setCoords(null);
+                      setSelectedDestItem(item);
+                      setSelectedDestCoords(nextCoords);
                       setPlaces(null);
-                      setWeather(null);
                       setPhoto(null);
                       setRoute(null);
+                      fetchDestinationWeather({
+                        queryCity: item.name || nextLabel,
+                        queryCoords: nextCoords,
+                      });
                     }}
                     placeholder="Destination (e.g. Munnar, Jaipur, Sikkim)"
                     inputClassName="w-full pl-10 pr-8 py-3 rounded-xl border border-[#CBB89E]/60 bg-white/80 dark:bg-[#1D2421] text-sm text-[#171A18] dark:text-[#F6F3EB]"
@@ -855,7 +873,16 @@ export default function TravelStudioPage({ mode = 'studio', initialCategory = 'a
                 />
               </div>
               <div className="h-60 overflow-hidden rounded-2xl">
-                {photo ? <Photo photo={photo} /> : <DestinationImage name={city.split(',')[0]} />}
+                {photo ? (
+                  <Photo photo={photo} />
+                ) : (
+                  <DestinationImage
+                    name={selectedDestItem?.name || city.split(',')[0].trim()}
+                    climate={selectedDestItem?.climate || ''}
+                    src={selectedDestItem?.image_url || ''}
+                    priority
+                  />
+                )}
               </div>
               <h2 className="font-editorial text-3xl">{city || 'Choose a destination'}</h2>
               <LiveWeatherCard

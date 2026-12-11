@@ -5,7 +5,7 @@ import json
 import jwt
 import pytest
 
-from models import db, Trip, Checklist, Notification, PushToken, Review, Wishlist
+from models import db, Trip, Checklist, Notification, PushToken, Review, Wishlist, User
 from routes import live_routes, account_routes
 from services import push_service, serpapi_service, travel_providers
 
@@ -20,10 +20,13 @@ def clean_security_state():
     account_routes._clear_push_rate_limits()
 
 
+from helpers import create_verified_user
+
+
 def _register(client, uname, email):
-    res = client.post('/api/register', json={'username': uname, 'email': email, 'password': 'SecurePassword!99'})
-    assert res.status_code == 201
-    return res.get_json()
+    res, data = create_verified_user(client, username=uname, email=email, password='SecurePassword!99')
+    assert res.status_code == 200
+    return data
 
 
 def test_sec01_protected_endpoints_reject_unauthenticated_and_forged_jwt(client):
@@ -225,3 +228,20 @@ def test_sec10_push_unsubscribe_deactivates_only_current_users_tokens(app, clien
     # u2 token must remain active
     u2_status = client.get('/api/notifications/push/status', headers={'Authorization': f"Bearer {u2['token']}"}).get_json()
     assert u2_status['active_count'] == 1
+
+
+def test_sec11_legacy_registration_cannot_bypass_email_verification(app, client):
+    for ep in ('/api/register', '/api/signup', '/api/auth/signup'):
+        resp = client.post(ep, json={
+            'username': 'bypass_attacker',
+            'email': 'bypass@example.com',
+            'password': 'StrongPassword!99',
+        })
+        assert resp.status_code == 403, f'{ep} unexpectedly allowed direct registration without email OTP'
+        body = resp.get_json()
+        assert body.get('error_code') == 'email_verification_required'
+        assert 'token' not in body
+
+    with app.app_context():
+        assert User.query.filter_by(email='bypass@example.com').first() is None
+

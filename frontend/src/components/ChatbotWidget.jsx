@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare, X, Sparkles, Send, Maximize2, Minimize2, Trash2, ArrowUpRight
 } from 'lucide-react';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import ChatMessageList from './ChatMessageList';
-import DestinationAutocomplete from './DestinationAutocomplete';
-import LiveWeatherCard from './LiveWeatherCard';
-import { isValidStructuredPlan, structuredPlanToMarkdown } from './StructuredTravelCard';
+import { isValidStructuredPlan, structuredPlanToMarkdown } from '../utils/structuredPlanUtils';
+
+const ChatMessageList = lazy(() => import('./ChatMessageList'));
+const DestinationAutocomplete = lazy(() => import('./DestinationAutocomplete'));
+const LiveWeatherCard = lazy(() => import('./LiveWeatherCard'));
 
 const STARTER_PROMPTS = [
   'Plan a 3-day Munnar trip from Chennai for 2 with ₹25,000 budget',
@@ -270,6 +271,13 @@ export default function ChatbotWidget() {
               </div>
             ) : (
               <>
+              <Suspense
+                fallback={
+                  <div className="space-y-3 py-2">
+                    <div className="h-24 rounded-2xl bg-[#EFEAE0] dark:bg-[#1D2421] animate-pulse" />
+                  </div>
+                }
+              >
                 <ChatMessageList
                   messages={chat}
                   busy={busy}
@@ -335,6 +343,7 @@ export default function ChatbotWidget() {
                     />
                   )}
                 </div>
+              </Suspense>
 
                 <form className="flex items-center gap-2 pt-1" onSubmit={send}>
                   <input

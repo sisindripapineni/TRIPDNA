@@ -1,0 +1,95 @@
+name: TripDNA Live Selenium Web E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Deployed TripDNA Web URL to verify'
+        required: false
+        default: 'https://sisindripapineni.github.io/TRIPDNA/'
+
+permissions:
+  contents: read
+
+jobs:
+  selenium-web-e2e:
+    name: Headless Chrome Selenium E2E (60 Cases)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Setup Chrome for Headless Selenium
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install Selenium & Test Reporting Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt selenium pytest-html openpyxl
+
+      - name: Execute 60 Selenium Web E2E Test Cases
+        env:
+          TRIPDNA_E2E_WEB_URL: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
+          TRIPDNA_E2E_USER_EMAIL: ${{ secrets.TRIPDNA_E2E_USER_EMAIL }}
+          TRIPDNA_E2E_USER_PASS: ${{ secrets.TRIPDNA_E2E_USER_PASS }}
+        run: |
+          mkdir -p reports/screenshots
+          TEST_EXIT=0
+          pytest tests/e2e/test_selenium_web_e2e.py -v --tb=short \
+            --junitxml=reports/selenium-junit.xml \
+            --html=reports/selenium-report.html \
+            --self-contained-html \
+            -o cache_dir=reports/.e2e_cache || TEST_EXIT=$?
+          echo "SELENIUM_EXIT=$TEST_EXIT" >> "$GITHUB_ENV"
+
+      - name: Summarize Selenium E2E Execution & Consolidate QA Report
+        if: always()
+        env:
+          TARGET_URL: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
+        run: |
+          python scripts/generate_qa_reports.py || true
+          python - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          p = Path('reports/selenium-junit.xml')
+          if p.exists():
+              ts = ET.parse(p).getroot().find('.//testsuite') or ET.parse(p).getroot()
+              t = int(ts.attrib.get('tests', 0))
+              f = int(ts.attrib.get('failures', 0)) + int(ts.attrib.get('errors', 0))
+              s = int(ts.attrib.get('skipped', 0))
+              ok = t - f - s
+              target = os.environ.get('TARGET_URL', '')
+              summary = (
+                  "## Selenium Web E2E Summary\n"
+                  f"- Target: {target}\n"
+                  f"- Executed: {t - s} / {t} | Passed: {ok} | Failed: {f} | Skipped: {s}\n"
+              )
+              Path('reports/selenium-summary.md').write_text(summary, encoding='utf-8')
+              step_sum = os.environ.get('GITHUB_STEP_SUMMARY')
+              if step_sum:
+                  with open(step_sum, 'a', encoding='utf-8') as out:
+                      out.write(summary)
+          PY
+
+      - name: Upload Selenium JUnit, HTML Report & Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tripdna-selenium-e2e-artifacts
+          path: |
+            reports/selenium-junit.xml
+            reports/selenium-report.html
+            reports/TripDNA_QA_Test_Report.xlsx
+            reports/index.html
+            reports/test-summary.md
+            reports/qa-live-diagnostics.json
+            reports/screenshots/
+
+      - name: Enforce Selenium Exit Status
+        if: always()
+        run: exit "${SELENIUM_EXIT:-0}"

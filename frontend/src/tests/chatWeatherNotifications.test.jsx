@@ -349,4 +349,79 @@ describe('Chatbot, Structured Cards, Weather & Firebase Notifications (20 tests)
     await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/notifications/push/unsubscribe', expect.any(Object)));
     expect(localStorage.getItem('tripdna_fcm_token')).toBeNull();
   });
+
+  it('BUG-FE-01: findCuratedMedia resolves parenthetical Alleppey label and distinct Munnar/Trains/Wildlife photos', async () => {
+    const { findCuratedMedia } = await import('../services/mediaService');
+    const alleppey = findCuratedMedia('Alleppey (Alappuzha), Kerala, India');
+    const munnar = findCuratedMedia('Munnar, Kerala, India');
+    const trains = findCuratedMedia('trains');
+    const wildlife = findCuratedMedia('wildlife');
+
+    expect(alleppey.url).toContain('1602216056096');
+    expect(munnar.url).not.toContain('1602216056096');
+    expect(munnar.url).not.toContain('1593693397690');
+    expect(trains.url).toContain('1613297595628');
+    expect(wildlife.url).toContain('1536338729550');
+  });
+
+  it('BUG-FE-02: AnalyticsConsentBanner renders inline without fixed viewport overlap class', () => {
+    wrap(<AnalyticsConsentBanner />);
+    const dialog = screen.getByRole('dialog', { name: /Analytics consent/i });
+    expect(dialog.className).not.toContain('fixed');
+  });
+
+  it('BUG-FE-03: TravelStudioPage immediately synchronizes weather and photo on autocomplete selection', async () => {
+    const TravelStudioPage = (await import('../pages/TravelStudioPage')).default;
+    const getSpy = vi.spyOn(API, 'get').mockImplementation((url, cfg) => {
+      if (url === '/destinations/autocomplete') {
+        return Promise.resolve({
+          data: {
+            suggestions: [
+              {
+                id: 4,
+                name: 'Alleppey (Alappuzha)',
+                state: 'Kerala',
+                country: 'India',
+                category: 'Backwater & Lake',
+                climate: 'Tropical',
+                latitude: 9.4981,
+                longitude: 76.3388,
+                source: 'catalog',
+              },
+            ],
+            nearby: [],
+          },
+        });
+      }
+      if (url === '/weather') {
+        const lat = cfg?.params?.lat;
+        if (lat && Math.abs(Number(lat) - 9.4981) < 0.01) {
+          return Promise.resolve({
+            data: { status: 'live', city: 'Alappuzha', temp_c: 26, feels_like_c: 26, humidity: 66, wind_kmh: 8, condition: 'Broken Clouds' },
+          });
+        }
+        return Promise.resolve({
+          data: { status: 'live', city: 'Munnar', temp_c: 20, feels_like_c: 19, humidity: 40, wind_kmh: 4, condition: 'Clear Sky' },
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    wrap(<TravelStudioPage />);
+    const clearBtns = screen.getAllByRole('button', { name: 'Clear search' });
+    fireEvent.click(clearBtns[1]);
+    const combos = screen.getAllByRole('combobox');
+    fireEvent.change(combos[1], { target: { value: 'Alleppey' } });
+
+    const option = await screen.findByText(/Alleppey \(Alappuzha\)/i);
+    fireEvent.click(option);
+
+    expect(await screen.findByText('26°C')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith(
+      '/weather',
+      expect.objectContaining({
+        params: expect.objectContaining({ lat: 9.4981, lon: 76.3388 }),
+      })
+    );
+  });
 });

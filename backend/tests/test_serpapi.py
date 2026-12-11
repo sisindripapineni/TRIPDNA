@@ -17,17 +17,11 @@ class _MockSerpResponse(io.BytesIO):
         return False
 
 
+from helpers import auth_headers_for
+
+
 def _auth_headers(client):
-    client.post('/api/auth/signup', json={
-        'username': 'serp_tester',
-        'email': 'serp_tester@example.com',
-        'password': 'Password123!',
-    })
-    res = client.post('/api/auth/login', json={
-        'email': 'serp_tester@example.com',
-        'password': 'Password123!',
-    })
-    return {'Authorization': f"Bearer {res.get_json()['token']}"}
+    return auth_headers_for(client, username='serp_tester', email='serp_tester@example.com', password='Password123!')
 
 
 def test_serpapi_flights_tokens_hotels_caching_and_usage(client, monkeypatch):
