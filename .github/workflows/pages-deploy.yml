@@ -39,7 +39,7 @@ jobs:
       - name: Build frontend with repository-relative paths
         working-directory: frontend
         env:
-          VITE_BASE_PATH: ./
+          VITE_BASE_PATH: './'
           VITE_ROUTER_MODE: hash
         run: npm run build
 

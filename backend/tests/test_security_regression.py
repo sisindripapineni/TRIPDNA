@@ -1,4 +1,5 @@
 """Defensive security and regression tests (Phase 4 — 10 dedicated cases)."""
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import json
 import jwt
@@ -161,7 +162,8 @@ def test_sec07_safe_markdown_converter_strips_raw_html_and_xss(client):
     parsed = travel_providers.validate_structured_travel_plan(malicious_plan)
     assert parsed is not None
     # Verify chatbot prompt strictly forbids raw HTML tags in backend instruction
-    assert 'Never output raw HTML tags' in open('c:/Users/hp/Downloads/TripDNA_Pro_Updated/TripDNA/backend/services/travel_providers.py', encoding='utf-8').read()
+    providers_path = Path(__file__).resolve().parent.parent / 'services' / 'travel_providers.py'
+    assert 'Never output raw HTML tags' in providers_path.read_text(encoding='utf-8')
 
 
 def test_sec08_booking_urls_only_allow_official_https_domains(client):

@@ -34,7 +34,7 @@ jobs:
       - name: Run backend & security test suites with HTML, JUnit XML & Coverage
         working-directory: backend
         env:
-          DATABASE_URL: sqlite:///:memory:
+          DATABASE_URL: 'sqlite:///:memory:'
           TRIPDNA_DEMO_ACCOUNTS: '0'
         run: |
           mkdir -p ../reports
@@ -82,7 +82,7 @@ jobs:
       - name: Verify production build (repository-relative assets)
         working-directory: frontend
         env:
-          VITE_BASE_PATH: ./
+          VITE_BASE_PATH: './'
         run: npm run build
 
       - name: Upload frontend reports and build
