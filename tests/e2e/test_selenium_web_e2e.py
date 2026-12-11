@@ -777,13 +777,13 @@ def _run_case(ctx, test_id):
 
     elif test_id == 'TD-E2E-WEB-052':
         d.get(_url(ctx, 'recommend'))
-        _wait_text(d, 'Travel DNA', timeout=15)
-        for _ in range(3):
-            btns = d.find_elements(By.XPATH, "//button[contains(., 'Continue') or contains(., 'Find My Destinations')]")
-            if btns:
-                _scroll_click(d, btns[0])
-                time.sleep(1.0)
-        _wait_text(d, 'Your matches', timeout=15)
+        _wait_text(d, 'Step 1', timeout=15)
+        _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Continue')]", timeout=10))
+        _wait_text(d, 'Step 2', timeout=10)
+        _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Continue')]", timeout=10))
+        _wait_text(d, 'Step 3', timeout=10)
+        _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Find My Destinations')]", timeout=10))
+        _wait_text(d, 'Your matches', timeout=20)
         _save_shot(ctx, '052_recommend.png')
 
     elif test_id == 'TD-E2E-WEB-053':

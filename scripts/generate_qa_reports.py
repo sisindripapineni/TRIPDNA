@@ -476,10 +476,10 @@ def write_excel(
             ('Grafana k6 (Isolated Backend)', 'p95 Threshold / Error Threshold', '< 750 ms / < 2.0%'),
         ]
     lh_labels = (
-        ('desktop', 'Lighthouse Baseline Live (Desktop)'),
-        ('mobile', 'Lighthouse Baseline Live (Mobile)'),
-        ('post_desktop', 'Lighthouse Post-Fix Preview (Desktop)'),
-        ('post_mobile', 'Lighthouse Post-Fix Preview (Mobile)'),
+        ('desktop', 'Lighthouse Live Deployed (Desktop)'),
+        ('mobile', 'Lighthouse Live Deployed (Mobile)'),
+        ('post_desktop', 'Lighthouse Local Preview (Desktop)'),
+        ('post_mobile', 'Lighthouse Local Preview (Mobile)'),
     )
     for mode, label in lh_labels:
         if mode in lh:
@@ -522,10 +522,10 @@ def write_summary_md_and_html(summary_rows: list[dict], all_cases: list[dict], p
         )
     md_lines.append(f"| **TOTAL** | **{tot_cat}** | **{tot_exec}** | **{tot_pass}** | **{tot_fail}** | **{tot_skip}** | **{(tot_pass / tot_exec * 100):.1f}%** |" if tot_exec else '| **TOTAL** | **0** | **0** | **0** | **0** | **0** | N/A |')
     lh_labels = (
-        ('desktop', 'Baseline Live · Desktop'),
-        ('mobile', 'Baseline Live · Mobile'),
-        ('post_desktop', 'Post-Fix Preview · Desktop'),
-        ('post_mobile', 'Post-Fix Preview · Mobile'),
+        ('desktop', 'Live Deployed · Desktop'),
+        ('mobile', 'Live Deployed · Mobile'),
+        ('post_desktop', 'Local Preview · Desktop'),
+        ('post_mobile', 'Local Preview · Mobile'),
     )
     if lh:
         md_lines.extend(['', '## Lighthouse Audit Scores'])
@@ -636,7 +636,14 @@ def write_summary_md_and_html(summary_rows: list[dict], all_cases: list[dict], p
 
 
 def main():
-    backend_cases = parse_junit(REPORTS_DIR / 'backend-junit.xml', prefix='TD-BE')
+    combined_be = REPORTS_DIR / 'backend-junit.xml'
+    if combined_be.exists():
+        backend_cases = parse_junit(combined_be, prefix='TD-BE')
+    else:
+        backend_cases = (
+            parse_junit(REPORTS_DIR / 'backend-only-junit.xml', prefix='TD-BE')
+            + parse_junit(REPORTS_DIR / 'security-junit.xml', prefix='TD-SEC')
+        )
     frontend_cases = parse_junit(ROOT / 'frontend' / 'reports' / 'frontend-junit.xml', phase_override='Frontend Vitest', prefix='TD-FE')
     web_e2e, mob_e2e = load_e2e_catalog()
     all_cases = backend_cases + frontend_cases + web_e2e + mob_e2e

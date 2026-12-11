@@ -1,0 +1,390 @@
+name: TripDNA Master QA & CI/CD Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Deployed TripDNA Web URL for Selenium & Lighthouse'
+        required: false
+        default: 'https://sisindripapineni.github.io/TRIPDNA/'
+      apk_path:
+        description: 'Optional built Android APK path (keep empty while Appium stays Pending)'
+        required: false
+        default: ''
+      run_selenium:
+        description: 'Run 60 Live Selenium Web E2E tests'
+        required: false
+        type: boolean
+        default: true
+      run_lighthouse:
+        description: 'Run Desktop & Mobile Lighthouse audits'
+        required: false
+        type: boolean
+        default: true
+      run_k6:
+        description: 'Run isolated 100-VU k6 load test'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-pytest:
+    name: Backend Pytest — 143 tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip check
+      - name: Run 143 Backend Pytest specs with JUnit, HTML & Coverage
+        working-directory: backend
+        env:
+          DATABASE_URL: 'sqlite:///:memory:'
+          TRIPDNA_DEMO_ACCOUNTS: '0'
+        run: |
+          mkdir -p ../reports
+          python test_provider_offline.py
+          pytest -v --ignore=tests/test_security_regression.py \
+            --junitxml=../reports/backend-only-junit.xml \
+            --html=../reports/backend-only-report.html \
+            --self-contained-html \
+            --cov=. \
+            --cov-report=xml:../reports/backend-coverage.xml \
+            --cov-report=html:../reports/backend-coverage-html \
+            --cov-report=term-missing
+      - name: Upload Backend QA Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-backend-artifacts
+          path: |
+            reports/backend-only-junit.xml
+            reports/backend-only-report.html
+            reports/backend-coverage.xml
+            reports/backend-coverage-html/
+
+  security-regression:
+    name: Security and Regression — 11 tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Run 11 Defensive Security & Regression specs
+        working-directory: backend
+        env:
+          DATABASE_URL: 'sqlite:///:memory:'
+          TRIPDNA_DEMO_ACCOUNTS: '0'
+        run: |
+          mkdir -p ../reports
+          pytest tests/test_security_regression.py -v \
+            --junitxml=../reports/security-junit.xml \
+            --html=../reports/security-report.html \
+            --self-contained-html
+      - name: Upload Security QA Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-security-artifacts
+          path: |
+            reports/security-junit.xml
+            reports/security-report.html
+
+  frontend-vitest:
+    name: Frontend Vitest — 79 tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, audit & run 79 Vitest + RTL specs
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run test:ci
+      - name: Verify production bundle build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: 'https://tripdna-backend-vift.onrender.com/api'
+          VITE_BASE_PATH: '/TRIPDNA/'
+          VITE_ROUTER_MODE: 'browser'
+        run: npm run build
+      - name: Upload Frontend QA Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-frontend-artifacts
+          path: |
+            frontend/reports/frontend-junit.xml
+            frontend/coverage/
+
+  selenium-web-e2e:
+    name: Selenium Web E2E — 60 tests
+    if: ${{ inputs.run_selenium }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - uses: browser-actions/setup-chrome@v2
+      - name: Install Selenium & Test Reporting Packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt selenium pytest-html openpyxl
+      - name: Execute 60 Live Selenium E2E Tests
+        env:
+          TRIPDNA_E2E_WEB_URL: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
+          TRIPDNA_E2E_USER_EMAIL: ${{ secrets.TRIPDNA_E2E_USER_EMAIL }}
+          TRIPDNA_E2E_USER_PASS: ${{ secrets.TRIPDNA_E2E_USER_PASS }}
+        run: |
+          mkdir -p reports/screenshots
+          pytest tests/e2e/test_selenium_web_e2e.py -v --tb=short \
+            --junitxml=reports/selenium-junit.xml \
+            --html=reports/selenium-report.html \
+            --self-contained-html \
+            -o cache_dir=reports/.e2e_cache
+      - name: Upload Selenium & Screenshots Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-selenium-artifacts
+          path: |
+            reports/selenium-junit.xml
+            reports/selenium-report.html
+            reports/qa-live-diagnostics.json
+            reports/screenshots/
+
+  appium-android-e2e:
+    name: Appium Android E2E — 60 tests
+    # Pending APK guard: skipped in graph until Android APK artifact exists (never fabricates green tick)
+    if: ${{ inputs.apk_path != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Pytest & Reporting Packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-html
+      - name: Execute 60 Appium Android E2E Specs
+        env:
+          TRIPDNA_ANDROID_APK_PATH: ${{ inputs.apk_path }}
+        run: |
+          mkdir -p reports
+          pytest tests/e2e/test_appium_android_e2e.py -v --tb=short \
+            --junitxml=reports/appium-junit.xml \
+            --html=reports/appium-report.html \
+            --self-contained-html \
+            -o cache_dir=reports/.e2e_cache
+      - name: Upload Appium Android Artifacts
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-appium-artifacts
+          path: |
+            reports/appium-junit.xml
+            reports/appium-report.html
+
+  lighthouse-desktop:
+    name: Lighthouse Desktop
+    if: ${{ inputs.run_lighthouse }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: browser-actions/setup-chrome@v2
+      - name: Install Lighthouse CLI
+        run: npm install -g lighthouse@12
+      - name: Run Desktop Lighthouse Audit
+        env:
+          LH_TARGET: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
+        run: |
+          mkdir -p reports
+          lighthouse "$LH_TARGET" \
+            --preset=desktop \
+            --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
+            --output=json --output=html \
+            --output-path=reports/lighthouse-desktop \
+            --quiet
+      - name: Upload Lighthouse Desktop Report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-lighthouse-desktop
+          path: |
+            reports/lighthouse-desktop.report.json
+            reports/lighthouse-desktop.report.html
+
+  lighthouse-mobile:
+    name: Lighthouse Mobile
+    if: ${{ inputs.run_lighthouse }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: browser-actions/setup-chrome@v2
+      - name: Install Lighthouse CLI
+        run: npm install -g lighthouse@12
+      - name: Run Mobile Lighthouse Audit
+        env:
+          LH_TARGET: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
+        run: |
+          mkdir -p reports
+          lighthouse "$LH_TARGET" \
+            --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
+            --output=json --output=html \
+            --output-path=reports/lighthouse-mobile \
+            --quiet
+      - name: Upload Lighthouse Mobile Report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-lighthouse-mobile
+          path: |
+            reports/lighthouse-mobile.report.json
+            reports/lighthouse-mobile.report.html
+
+  k6-isolated-load-test:
+    name: k6 Isolated Load Testing — 100 virtual users
+    if: ${{ inputs.run_k6 }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - name: Install Backend Dependencies & Grafana k6
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          curl -sSL https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz -o /tmp/k6.tar.gz
+          tar -xzf /tmp/k6.tar.gz -C /tmp
+          sudo mv /tmp/k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6
+      - name: Run 100-VU / 60s Load Test Against Isolated Gunicorn + WAL DB
+        env:
+          DATABASE_URL: 'sqlite:////tmp/tripdna_k6_master.db'
+          JWT_SECRET: 'ci-isolated-k6-secret-only-32-bytes-minimum'
+          TRIPDNA_DEMO_ACCOUNTS: '0'
+          FLASK_ENV: 'testing'
+        run: |
+          mkdir -p reports
+          rm -f /tmp/tripdna_k6_master.db*
+          cd backend
+          python -c "from app import app, db; from sqlalchemy import text
+          with app.app_context():
+              db.session.execute(text('PRAGMA journal_mode=WAL;'))
+              db.session.commit()
+          "
+          gunicorn -w 4 --threads 8 --bind 127.0.0.1:5001 app:app > ../reports/isolated-backend.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true; rm -f /tmp/tripdna_k6_master.db*" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5001/api/health > /dev/null; then
+              echo "Isolated Gunicorn test backend healthy."
+              break
+            fi
+            sleep 1
+          done
+          cd ..
+          TRIPDNA_PERF_BASE_URL='http://127.0.0.1:5001' k6 run tests/performance/k6_baseline_100vu_60s.js
+      - name: Upload k6 Performance Summary
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: master-k6-artifacts
+          path: reports/k6-performance-summary.json
+
+  consolidated-qa-report:
+    name: Consolidated QA Report Generation
+    needs:
+      - backend-pytest
+      - security-regression
+      - frontend-vitest
+      - selenium-web-e2e
+      - appium-android-e2e
+      - lighthouse-desktop
+      - lighthouse-mobile
+      - k6-isolated-load-test
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Report Dependencies
+        run: pip install openpyxl pytest
+      - name: Download All Upstream QA Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: downloaded_artifacts
+          pattern: master-*
+          merge-multiple: true
+      - name: Normalize Downloaded Reports & Generate Excel/HTML Summary
+        run: |
+          mkdir -p reports/screenshots reports/backend-coverage-html frontend/reports frontend/coverage
+          shopt -s globstar nullglob
+          for f in downloaded_artifacts/**; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            case "$f" in
+              */backend-coverage-html/*) cp -f "$f" "reports/backend-coverage-html/$base" ;;
+              */screenshots/*) cp -f "$f" "reports/screenshots/$base" ;;
+              */coverage/*) rel="${f#*coverage/}"; mkdir -p "frontend/coverage/$(dirname "$rel")"; cp -f "$f" "frontend/coverage/$rel" ;;
+              *frontend-junit.xml) cp -f "$f" "frontend/reports/frontend-junit.xml" ;;
+              *) cp -f "$f" "reports/$base" ;;
+            esac
+          done
+          python scripts/generate_qa_reports.py
+          cat reports/test-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Consolidated QA Artifacts Bundle
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tripdna-master-qa-consolidated-reports
+          path: |
+            reports/TripDNA_QA_Test_Report.xlsx
+            reports/index.html
+            reports/test-summary.md
+            reports/*.xml
+            reports/*.html
+            reports/qa-live-diagnostics.json
+            reports/lighthouse-*.report.json
+            reports/lighthouse-*.report.html
+            reports/k6-performance-summary.json
+            reports/backend-coverage-html/
+            reports/screenshots/
+            frontend/reports/frontend-junit.xml
+            frontend/coverage/

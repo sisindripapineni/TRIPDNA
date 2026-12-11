@@ -1,5 +1,8 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from sqlalchemy import case, func
+from types import SimpleNamespace
+from threading import Lock
+from time import monotonic
 import json
 import math
 from models import db, Destination, Review
@@ -7,6 +10,46 @@ from routes.auth_routes import get_current_user_from_token
 from services.search_utils import expand_query_terms, fuzzy_token_score
 
 dest_bp = Blueprint('destinations', __name__)
+_AC_CACHE = {'ts': 0.0, 'rows': None}
+_AC_LOCK = Lock()
+_AC_TTL_SECONDS = 15.0
+
+
+def invalidate_autocomplete_cache():
+    with _AC_LOCK:
+        _AC_CACHE['ts'] = 0.0
+        _AC_CACHE['rows'] = None
+
+
+def _get_autocomplete_catalog():
+    """Return lightweight destination projections cleanly without full-ORM bloat on hot autocomplete traffic."""
+    if not current_app.config.get('TESTING'):
+        now = monotonic()
+        with _AC_LOCK:
+            if _AC_CACHE['rows'] is not None and (now - _AC_CACHE['ts']) < _AC_TTL_SECONDS:
+                return _AC_CACHE['rows']
+    cols = (
+        Destination.id, Destination.name, Destination.state, Destination.district,
+        Destination.country, Destination.category, Destination.travel_type,
+        Destination.climate, Destination.image_url, Destination.latitude,
+        Destination.longitude, Destination.nearest_airport,
+        Destination.nearby_railway_stations, Destination.tags,
+        Destination.nearby_attractions,
+    )
+    rows = [
+        SimpleNamespace(
+            id=r[0], name=r[1], state=r[2], district=r[3], country=r[4],
+            category=r[5], travel_type=r[6], climate=r[7], image_url=r[8],
+            latitude=r[9], longitude=r[10], nearest_airport=r[11],
+            nearby_railway_stations=r[12], tags=r[13], nearby_attractions=r[14],
+        )
+        for r in db.session.query(*cols).all()
+    ]
+    if not current_app.config.get('TESTING'):
+        with _AC_LOCK:
+            _AC_CACHE['ts'] = monotonic()
+            _AC_CACHE['rows'] = rows
+    return rows
 
 SPELLING_ALIASES = {
     'bombay': 'mumbai',
@@ -218,7 +261,7 @@ def autocomplete_destinations():
     lon = request.args.get('lon', type=float)
     include_places = request.args.get('include_places', '1') == '1'
 
-    all_dests = Destination.query.all()
+    all_dests = _get_autocomplete_catalog()
     terms = normalize_search_terms(q)
 
     def matches_scope(d):
@@ -318,15 +361,23 @@ def autocomplete_destinations():
                 if s > best_score:
                     best_score = s
                     reason = r
-            if best_score == 0 and len(q) >= 4:
-                fz = fuzzy_token_score(q, [d.name, d.state, d.district, d.country])
-                if fz > 0:
-                    best_score = fz
-                    reason = 'Fuzzy match'
             if best_score > 0:
                 if scope == 'india_first' and (d.country or '').lower() == 'india':
                     best_score += 8
                 scored.append(to_item(d, best_score, reason))
+
+        # Two-pass fuzzy fallback: only compute SequenceMatcher when exact/substring yields zero matches
+        if not scored and len(q) >= 4:
+            for d in all_dests:
+                if not matches_scope(d):
+                    continue
+                if category and category.lower() not in (d.category or '').lower() and category.lower() not in (d.travel_type or '').lower():
+                    continue
+                fz = fuzzy_token_score(q, [d.name, d.state, d.district, d.country])
+                if fz > 0:
+                    if scope == 'india_first' and (d.country or '').lower() == 'india':
+                        fz += 8
+                    scored.append(to_item(d, fz, 'Fuzzy match'))
 
         scored.sort(key=lambda x: (-x['_score'], x['distance_km'] if x['distance_km'] is not None else 99999, x['name']))
         suggestions = scored[:limit]
@@ -421,6 +472,7 @@ def create_destination():
     )
     db.session.add(dest)
     db.session.commit()
+    invalidate_autocomplete_cache()
     return jsonify({'message': 'Destination created successfully!', 'destination': dest.to_dict()}), 201
 
 
@@ -447,6 +499,7 @@ def update_destination(dest_id):
         dest.nearby_railway_stations = json.dumps(data['nearby_railway_stations'])
 
     db.session.commit()
+    invalidate_autocomplete_cache()
     return jsonify({'message': 'Destination updated successfully!', 'destination': dest.to_dict()}), 200
 
 
@@ -462,4 +515,5 @@ def delete_destination(dest_id):
 
     db.session.delete(dest)
     db.session.commit()
+    invalidate_autocomplete_cache()
     return jsonify({'message': 'Destination deleted successfully.'}), 200

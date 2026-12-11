@@ -235,7 +235,15 @@ def _load_merged_airports():
                 }
         except Exception:
             pass
-    return list(by_iata.values())
+    out = list(by_iata.values())
+    for ap in out:
+        ap['_iata_l'] = ap['iata'].lower()
+        ap['_city_l'] = (ap['city'] or '').lower()
+        ap['_name_l'] = (ap['name'] or '').lower()
+        ap['_state_l'] = (ap['state'] or '').lower()
+        ap['_country_l'] = (ap['country'] or '').lower()
+        ap['_aliases_l'] = [a.lower() for a in ap.get('aliases', [])]
+    return out
 
 
 MERGED_AIRPORTS = _load_merged_airports()
@@ -263,12 +271,12 @@ def search_airports(query='', lat=None, lon=None, limit=12):
             scored.append({**ap, 'distance_km': dist, '_score': score})
             continue
 
-        iata_l = ap['iata'].lower()
-        city_l = (ap['city'] or '').lower()
-        name_l = (ap['name'] or '').lower()
-        state_l = (ap['state'] or '').lower()
-        country_l = (ap['country'] or '').lower()
-        aliases = [a.lower() for a in ap.get('aliases', [])]
+        iata_l = ap['_iata_l']
+        city_l = ap['_city_l']
+        name_l = ap['_name_l']
+        state_l = ap['_state_l']
+        country_l = ap['_country_l']
+        aliases = ap['_aliases_l']
 
         best_score = 0
         for idx_t, t in enumerate(terms):
@@ -290,9 +298,6 @@ def search_airports(query='', lat=None, lon=None, limit=12):
             if s > 0:
                 best_score = max(best_score, s + bonus)
 
-        if best_score == 0 and len(q) >= 4:
-            best_score = fuzzy_token_score(q, [ap['city'], *aliases], threshold=0.78)
-
         if best_score > 0:
             if ap['is_india']:
                 best_score += 12
@@ -300,16 +305,19 @@ def search_airports(query='', lat=None, lon=None, limit=12):
                 best_score += 8
             elif ap.get('type') == 'medium_airport':
                 best_score += 4
-            scored.append({**ap, 'distance_km': dist, '_score': best_score, '_fuzzy': best_score < 80})
+            scored.append({**ap, 'distance_km': dist, '_score': best_score})
 
-    # If strong exact/substring matches exist, hide low-relevance fuzzy noise
-    if any(not x.get('_fuzzy') for x in scored):
-        scored = [x for x in scored if not x.get('_fuzzy')]
-    for x in scored:
-        x.pop('_fuzzy', None)
+    # Two-pass fuzzy fallback: only scan with SequenceMatcher when zero exact/substring hits exist
+    if terms and not scored and len(q) >= 4:
+        for ap in MERGED_AIRPORTS:
+            fz = fuzzy_token_score(q, [ap['city'], *ap['_aliases_l']], threshold=0.78)
+            if fz > 0:
+                score = fz + (12 if ap['is_india'] else 0) + (8 if ap.get('type') == 'large_airport' else 4 if ap.get('type') == 'medium_airport' else 0)
+                dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if lat is not None and lon is not None else None
+                scored.append({**ap, 'distance_km': dist, '_score': score})
 
     scored.sort(key=lambda x: (-x['_score'], x['distance_km'] if x['distance_km'] is not None else 99999, x['city']))
-    results = scored[:limit]
+    results = [{k: v for k, v in item.items() if not k.startswith('_')} for item in scored[:limit]]
 
     nearby = []
     anchor = results[0] if results and q else None
@@ -325,14 +333,14 @@ def search_airports(query='', lat=None, lon=None, limit=12):
         for ap in MERGED_AIRPORTS:
             if ap['iata'] == anchor_iata:
                 continue
+            if abs(ap['lat'] - anchor_lat) > 3.5 or abs(ap['lon'] - anchor_lon) > 4.0:
+                continue
             d_km = _haversine_km(anchor_lat, anchor_lon, ap['lat'], ap['lon'])
             if d_km <= 350 and (ap.get('scheduled') or ap.get('type') in ('large_airport', 'medium_airport')):
-                cands.append({**ap, 'distance_km': d_km})
+                cands.append({**{k: v for k, v in ap.items() if not k.startswith('_')}, 'distance_km': d_km})
         cands.sort(key=lambda x: (x['distance_km'], 0 if x.get('type') == 'large_airport' else 1))
         nearby = cands[:4]
 
-    for item in results:
-        item.pop('_score', None)
     return {
         'airports': results,
         'nearby': nearby,

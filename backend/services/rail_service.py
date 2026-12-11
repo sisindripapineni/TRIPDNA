@@ -203,18 +203,18 @@ def search_stations(query='', lat=None, lon=None, limit=14):
             if s > 0:
                 best_score = max(best_score, s + bonus)
 
-        if best_score == 0 and len(q) >= 4:
-            best_score = fuzzy_token_score(q, [st['city'], st['name']], threshold=0.78)
-
         if best_score > 0:
             if st.get('metro'):
                 best_score += 8
-            scored.append({**st, 'distance_km': dist, '_score': best_score, '_fuzzy': best_score < 80})
+            scored.append({**st, 'distance_km': dist, '_score': best_score})
 
-    if any(not x.get('_fuzzy') for x in scored):
-        scored = [x for x in scored if not x.get('_fuzzy')]
-    for x in scored:
-        x.pop('_fuzzy', None)
+    if terms and not scored and len(q) >= 4:
+        for st in RAIL_STATIONS:
+            fz = fuzzy_token_score(q, [st['city'], st['name']], threshold=0.78)
+            if fz > 0:
+                score = fz + (8 if st.get('metro') else 0)
+                dist = _haversine_km(lat, lon, st['lat'], st['lon']) if lat is not None and lon is not None else None
+                scored.append({**st, 'distance_km': dist, '_score': score})
 
     scored.sort(key=lambda x: (-x['_score'], x['distance_km'] if x['distance_km'] is not None else 99999, x['city'], x['code']))
     results = scored[:limit]

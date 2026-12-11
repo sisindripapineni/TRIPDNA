@@ -16,9 +16,9 @@ jobs:
     name: Grafana k6 Baseline (100 VUs / 60s - Isolated Test Backend Only)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -38,21 +38,22 @@ jobs:
 
       - name: Run 100-VU k6 Load Test Against Isolated Local Test Server
         env:
-          DATABASE_URL: 'sqlite:///:memory:'
-          JWT_SECRET: 'ci-isolated-k6-secret-only'
+          DATABASE_URL: 'sqlite:////tmp/tripdna_k6_isolated.db'
+          JWT_SECRET: 'ci-isolated-k6-secret-only-32-bytes-minimum'
           TRIPDNA_DEMO_ACCOUNTS: '0'
           FLASK_ENV: 'testing'
         run: |
           mkdir -p reports
+          rm -f /tmp/tripdna_k6_isolated.db*
           cd backend
-          python -c "
-          import os, threading, time
-          os.environ['DATABASE_URL'] = 'sqlite:///:memory:'
-          from app import app
-          app.run(host='127.0.0.1', port=5001, threaded=True, use_reloader=False)
-          " > ../reports/isolated-backend.log 2>&1 &
+          python -c "from app import app, db; from sqlalchemy import text
+          with app.app_context():
+              db.session.execute(text('PRAGMA journal_mode=WAL;'))
+              db.session.commit()
+          "
+          gunicorn -w 4 --threads 8 --bind 127.0.0.1:5001 app:app > ../reports/isolated-backend.log 2>&1 &
           SERVER_PID=$!
-          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          trap "kill $SERVER_PID 2>/dev/null || true; rm -f /tmp/tripdna_k6_isolated.db*" EXIT
 
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:5001/api/health > /dev/null; then
@@ -66,7 +67,7 @@ jobs:
           TRIPDNA_PERF_BASE_URL='http://127.0.0.1:5001' k6 run tests/performance/k6_baseline_100vu_60s.js
 
       - name: Upload k6 Baseline Report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tripdna-k6-performance-artifacts
@@ -76,14 +77,14 @@ jobs:
     name: Lighthouse Audit (Desktop & Mobile)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Setup Chrome
-        uses: browser-actions/setup-chrome@v1
+        uses: browser-actions/setup-chrome@v2
 
       - name: Install Lighthouse CLI
         run: npm install -g lighthouse@12
@@ -126,7 +127,7 @@ jobs:
           PY
 
       - name: Upload Lighthouse Reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tripdna-lighthouse-artifacts
