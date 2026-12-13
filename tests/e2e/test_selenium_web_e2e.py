@@ -442,8 +442,8 @@ def _run_case(ctx, test_id):
         WebDriverWait(d, 12).until(
             lambda drv: 'bengaluru' in (drv.find_element(By.CSS_SELECTOR, '[role="listbox"]').text or '').lower()
         )
-        d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(translate(., 'BENGALURU', 'bengaluru'), 'bengaluru')]").click()
-        time.sleep(1.5)
+        _scroll_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(translate(., 'BENGALURU', 'bengaluru'), 'bengaluru')]"))
+        _wait_text(d, 'Bengaluru', timeout=15)
         assert 'Bengaluru' in d.find_element(By.TAG_NAME, 'body').text
 
     elif test_id == 'TD-E2E-WEB-014':
