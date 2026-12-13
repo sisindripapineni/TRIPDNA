@@ -427,7 +427,9 @@ def _run_case(ctx, test_id):
         _ensure_logged_in(ctx)
         d.get(_url(ctx, 'explorer'))
         _wait_text(d, '553 curated real-world destinations', timeout=20)
-        time.sleep(1.5)
+        WebDriverWait(d, 20).until(
+            lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 6
+        )
         _save_shot(ctx, '012_explorer.png')
         cards = d.find_elements(By.CSS_SELECTOR, 'article.editorial-card')
         assert len(cards) >= 6
