@@ -691,18 +691,25 @@ def _render_svg_suite_chart(summary_rows: list[dict]) -> str:
 
 def _try_chrome_pdf(html_path: Path, pdf_path: Path) -> bool:
     candidates = [
-        os.getenv('CHROME_BIN', ''),
-        r'C:\Program Files\Google\Chrome\Application\chrome.exe',
-        r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium',
+        Path('/opt/hostedtoolcache/setup-chrome/chrome/stable/x64/chrome'),
+        Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe'),
+        Path(r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe'),
+        Path('/usr/bin/google-chrome'),
+        Path('/usr/bin/chromium'),
+        Path('/usr/bin/chromium-browser'),
     ]
-    chrome_exe = next((c for c in candidates if c and Path(c).exists()), shutil.which('google-chrome') or shutil.which('chrome'))
-    if not chrome_exe:
+    chrome_cache = Path('/opt/hostedtoolcache/setup-chrome/chrome')
+    if chrome_cache.is_dir():
+        candidates.extend(sorted(chrome_cache.glob('*/x64/chrome')))
+    chrome_path = next((p for p in candidates if p.is_file()), None)
+    if chrome_path is None:
+        resolved = shutil.which('google-chrome') or shutil.which('chromium') or shutil.which('chrome')
+        chrome_path = Path(resolved) if resolved else None
+    if chrome_path is None:
         return False
     uri = html_path.resolve().as_uri()
     cmd = [
-        chrome_exe,
+        str(chrome_path.resolve()),
         '--headless=new',
         '--no-sandbox',
         '--disable-gpu',

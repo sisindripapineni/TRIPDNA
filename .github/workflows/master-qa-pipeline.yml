@@ -197,7 +197,7 @@ jobs:
 
   selenium-web-e2e:
     name: 5. Selenium Web E2E (60 tests)
-    if: ${{ inputs.run_selenium != false }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_selenium != false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -250,7 +250,7 @@ jobs:
   appium-android-e2e:
     name: 6. Appium Android E2E (60 tests)
     needs: [build-android-apk]
-    if: ${{ inputs.run_appium != false }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_appium != false }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -326,18 +326,20 @@ jobs:
 
   lighthouse-desktop:
     name: 7. Lighthouse Desktop
-    if: ${{ inputs.run_lighthouse != false }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_lighthouse != false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: browser-actions/setup-chrome@v2
+      - id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
       - name: Install Lighthouse CLI
         run: npm install -g lighthouse@12
       - name: Run Desktop Lighthouse Audit
         env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
           LH_TARGET: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
         run: |
           mkdir -p reports
@@ -358,18 +360,20 @@ jobs:
 
   lighthouse-mobile:
     name: 8. Lighthouse Mobile
-    if: ${{ inputs.run_lighthouse != false }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_lighthouse != false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: browser-actions/setup-chrome@v2
+      - id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
       - name: Install Lighthouse CLI
         run: npm install -g lighthouse@12
       - name: Run Mobile Lighthouse Audit
         env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
           LH_TARGET: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
         run: |
           mkdir -p reports
@@ -389,7 +393,7 @@ jobs:
 
   k6-isolated-load-test:
     name: 9. k6 Load Test (100 VUs / 60s / p95 < 750ms)
-    if: ${{ inputs.run_k6 != false }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_k6 != false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -491,7 +495,7 @@ jobs:
       - name: Install Trivy & Scan Filesystem (HIGH/CRITICAL)
         run: |
           mkdir -p reports
-          curl -sSL https://github.com/aquasecurity/trivy/releases/download/v0.58.1/trivy_0.58.1_Linux-64bit.tar.gz -o /tmp/trivy.tar.gz
+          curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o /tmp/trivy.tar.gz
           tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
           sudo mv /tmp/trivy /usr/local/bin/trivy
           trivy fs . --skip-dirs backend/.venv --skip-dirs frontend/node_modules --skip-dirs reports --skip-dirs .git \
@@ -554,18 +558,31 @@ jobs:
           FLASK_ENV: 'testing'
         run: |
           mkdir -p reports
+          rm -f /tmp/tripdna_zap_isolated.db*
           pip install -r backend/requirements.txt
           cd backend
-          gunicorn -w 2 --threads 4 --bind 127.0.0.1:5001 app:app > ../reports/zap-staging-backend.log 2>&1 &
+          python -c "from app import app, db; from sqlalchemy import text
+          with app.app_context():
+              db.session.execute(text('PRAGMA journal_mode=WAL;'))
+              db.session.commit()
+          "
+          gunicorn --preload -w 2 --threads 4 --bind 127.0.0.1:5001 app:app > ../reports/zap-staging-backend.log 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true; rm -f /tmp/tripdna_zap_isolated.db*" EXIT
+          READY=0
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:5001/api/health > /dev/null; then
               echo "Isolated staging server ready."
+              READY=1
               break
             fi
             sleep 1
           done
+          if [ "$READY" != "1" ]; then
+            echo "::error::Isolated staging Gunicorn server did not become ready."
+            cat ../reports/zap-staging-backend.log || true
+            exit 1
+          fi
           cd ..
           TRIPDNA_PASSIVE_SEC_BASE_URL='http://127.0.0.1:5001' python scripts/passive_security_check.py
           docker run --rm --network=host -v "$(pwd)/reports:/zap/wrk:rw" \
@@ -622,7 +639,7 @@ jobs:
       - id: setup-chrome
         uses: browser-actions/setup-chrome@v2
       - name: Install Report Dependencies
-        run: pip install openpyxl pytest defusedxml
+        run: pip install openpyxl pytest defusedxml Appium-Python-Client selenium
       - name: Download All Upstream QA Artifacts
         uses: actions/download-artifact@v8
         with:
@@ -630,8 +647,6 @@ jobs:
           pattern: master-*
           merge-multiple: true
       - name: Normalize Downloaded Reports & Generate Consolidated Bundle
-        env:
-          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: |
           mkdir -p reports/screenshots reports/appium_screenshots reports/backend-coverage-html frontend/reports frontend/coverage
           shopt -s globstar nullglob
@@ -639,6 +654,7 @@ jobs:
             [ -f "$f" ] || continue
             base=$(basename "$f")
             case "$f" in
+              *.apk) ;;
               */backend-coverage-html/*) cp -f "$f" "reports/backend-coverage-html/$base" ;;
               */appium_screenshots/*) cp -f "$f" "reports/appium_screenshots/$base" ;;
               */screenshots/*) cp -f "$f" "reports/screenshots/$base" ;;
