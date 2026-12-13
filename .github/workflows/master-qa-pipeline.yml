@@ -286,6 +286,9 @@ jobs:
           appium driver install uiautomator2
       - name: Start Appium Server & Execute 60 Tests on Android Emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TRIPDNA_E2E_USER_EMAIL: ${{ secrets.TRIPDNA_E2E_USER_EMAIL }}
+          TRIPDNA_E2E_USER_PASS: ${{ secrets.TRIPDNA_E2E_USER_PASS }}
         with:
           api-level: 34
           target: google_apis
@@ -295,26 +298,7 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            mkdir -p reports/appium_screenshots
-            nohup appium --address 127.0.0.1 --port 4723 --allow-insecure uiautomator2:chromedriver_autodownload > reports/appium-server.log 2>&1 &
-            for i in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:4723/status | grep -q '"ready":true'; then
-                echo "Appium ready on attempt $i."
-                break
-              fi
-              sleep 1
-            done
-            export TRIPDNA_ANDROID_APK_PATH="$(pwd)/downloaded_apk/app-debug.apk"
-            export APPIUM_SERVER_URL="http://127.0.0.1:4723"
-            export ANDROID_DEVICE_NAME="emulator-5554"
-            export TRIPDNA_E2E_USER_EMAIL="${{ secrets.TRIPDNA_E2E_USER_EMAIL }}"
-            export TRIPDNA_E2E_USER_PASS="${{ secrets.TRIPDNA_E2E_USER_PASS }}"
-            pytest tests/e2e/test_appium_android_e2e.py -v --tb=short \
-              --junitxml=reports/appium-junit.xml \
-              --html=reports/appium-report.html \
-              --self-contained-html \
-              -o cache_dir=reports/.e2e_cache
+          script: bash scripts/run_appium_ci.sh
       - name: Upload Appium Android E2E Artifacts
         uses: actions/upload-artifact@v7
         if: always()
