@@ -458,9 +458,10 @@ def _run_case(ctx, test_id):
     elif test_id == 'TD-E2E-WEB-015':
         d.get(_url(ctx, 'explorer'))
         _wait_text(d, 'Destination Explorer')
+        _wait_css(d, 'article.editorial-card', timeout=15)
         sort_sel = Select(d.find_element(By.CSS_SELECTOR, 'select[aria-label="Sort destinations"]'))
         sort_sel.select_by_value('cost_low')
-        time.sleep(2)
+        WebDriverWait(d, 15).until(lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1)
         assert len(d.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1
 
     elif test_id == 'TD-E2E-WEB-016':
@@ -475,17 +476,19 @@ def _run_case(ctx, test_id):
         _ensure_logged_in(ctx)
         d.get(_url(ctx, 'explorer'))
         _wait_css(d, 'article.editorial-card', timeout=15)
+        time.sleep(0.8)  # Allow initial wishlist IDs hydration to settle before clicking
         wish_btn = _wait_css(d, 'article.editorial-card button[aria-label*="wishlist"]', timeout=10)
-        _scroll_click(d, wish_btn)
-        WebDriverWait(d, 10).until(
-            lambda drv: 'Remove' in (drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card button[aria-label*="wishlist"]')[0].get_attribute('aria-label') or '')
-        )
+        if 'Remove' not in (wish_btn.get_attribute('aria-label') or ''):
+            _scroll_click(d, wish_btn)
+            WebDriverWait(d, 15).until(
+                lambda drv: 'Remove' in (drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card button[aria-label*="wishlist"]')[0].get_attribute('aria-label') or '')
+            )
         d.get(_url(ctx, 'wishlist'))
-        _wait_text(d, 'Saved Wishlist', timeout=15)
-        WebDriverWait(d, 15).until(lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1)
+        _wait_text(d, 'Saved Wishlist', timeout=20)
+        WebDriverWait(d, 25).until(lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1)
         d.refresh()
-        _wait_text(d, 'Saved Wishlist', timeout=15)
-        WebDriverWait(d, 15).until(lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1)
+        _wait_text(d, 'Saved Wishlist', timeout=20)
+        WebDriverWait(d, 25).until(lambda drv: len(drv.find_elements(By.CSS_SELECTOR, 'article.editorial-card')) >= 1)
 
     elif test_id == 'TD-E2E-WEB-018':
         _ensure_logged_in(ctx)

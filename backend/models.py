@@ -60,11 +60,11 @@ class Destination(db.Model):
     __tablename__ = 'destinations'
     
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(150), nullable=False)
-    country = db.Column(db.String(100), nullable=False)
+    name = db.Column(db.String(150), nullable=False, index=True)
+    country = db.Column(db.String(100), nullable=False, index=True)
     state = db.Column(db.String(100), nullable=True)
     district = db.Column(db.String(120), nullable=True)
-    category = db.Column(db.String(100), nullable=True)
+    category = db.Column(db.String(100), nullable=True, index=True)
     latitude = db.Column(db.Float, nullable=False)
     longitude = db.Column(db.Float, nullable=False)
     budget_category = db.Column(db.String(50), nullable=False) # Budget, Mid-Range, Luxury
@@ -218,7 +218,7 @@ class Wishlist(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    destination_id = db.Column(db.Integer, db.ForeignKey('destinations.id'), nullable=False)
+    destination_id = db.Column(db.Integer, db.ForeignKey('destinations.id'), nullable=False, index=True)
     created_at = db.Column(db.DateTime, default=get_utc_now)
 
 class Review(db.Model):
@@ -226,7 +226,7 @@ class Review(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    destination_id = db.Column(db.Integer, db.ForeignKey('destinations.id'), nullable=False)
+    destination_id = db.Column(db.Integer, db.ForeignKey('destinations.id'), nullable=False, index=True)
     username = db.Column(db.String(80), nullable=False)
     rating = db.Column(db.Float, nullable=False)
     comment = db.Column(db.Text, nullable=False)

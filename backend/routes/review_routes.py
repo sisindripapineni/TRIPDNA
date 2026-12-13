@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from models import db, Review
 from routes.auth_routes import get_current_user_from_token
+from routes.destination_routes import invalidate_review_stats_cache
 
 review_bp = Blueprint('reviews', __name__)
 
@@ -33,6 +34,7 @@ def add_review():
     )
     db.session.add(review)
     db.session.commit()
+    invalidate_review_stats_cache()
     return jsonify({'message': 'Review submitted successfully!', 'review': review.to_dict()}), 201
 
 @review_bp.route('/reviews/<int:review_id>', methods=['DELETE'])
@@ -50,4 +52,5 @@ def delete_review(review_id):
 
     db.session.delete(review)
     db.session.commit()
+    invalidate_review_stats_cache()
     return jsonify({'message': 'Review deleted.'}), 200

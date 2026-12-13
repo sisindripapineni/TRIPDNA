@@ -1,12 +1,16 @@
-name: Prepare GitHub Pages Frontend & QA Reports
+name: Approved TripDNA Production Pages Deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_confirmation:
+        description: 'Type DEPLOY to confirm promoting verified main build to live GitHub Pages'
+        required: true
+        default: ''
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -15,34 +19,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-pages-bundle:
+  pre-deploy-verification:
+    name: Pre-Deploy Mandatory Quality Verification
     runs-on: ubuntu-latest
     steps:
+      - name: Require Explicit Approval & Passing Master QA Quality Gate for Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.deploy_confirmation }}" != "DEPLOY" ]; then
+            echo "::error::Deployment blocked: explicit DEPLOY confirmation is required so unverified changes are never promoted."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, sys
+          from urllib.request import Request, urlopen
+          repo = os.environ['GITHUB_REPOSITORY']
+          sha = os.environ['GITHUB_SHA']
+          url = f"https://api.github.com/repos/{repo}/actions/workflows/master-qa-pipeline.yml/runs?head_sha={sha}&status=completed"
+          req = Request(url, headers={'Authorization': f"Bearer {os.environ['GH_TOKEN']}", 'Accept': 'application/vnd.github+json'})
+          with urlopen(req, timeout=15) as r:
+              runs = json.loads(r.read().decode('utf-8')).get('workflow_runs', [])
+          if not any(run.get('conclusion') == 'success' for run in runs):
+              print(f"::error::Deployment blocked: Master QA Pipeline has not succeeded for commit {sha}.")
+              sys.exit(1)
+          print(f"Verified Master QA Pipeline passed for commit {sha}.")
+          PY
       - uses: actions/checkout@v7
-
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: backend/requirements.txt
-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies & execute automated suites
+      - name: Verify Backend, Security Regression & Frontend Suites Pass Before Deploy
         env:
           DATABASE_URL: 'sqlite:///:memory:'
           TRIPDNA_DEMO_ACCOUNTS: '0'
         run: |
           mkdir -p reports
           pip install -r backend/requirements.txt
-          cd backend && pytest --junitxml=../reports/backend-junit.xml --html=../reports/backend-report.html --self-contained-html --cov=. --cov-report=html:../reports/backend-coverage-html
-          cd ../frontend && npm ci && npm run test:ci
-
-      - name: Build frontend with repository-relative paths
+          cd backend
+          python test_provider_offline.py
+          pytest -v --junitxml=../reports/backend-junit.xml --html=../reports/backend-report.html --self-contained-html --cov=. --cov-report=html:../reports/backend-coverage-html
+          cd ../frontend
+          npm ci
+          npm audit --audit-level=high
+          npm run test:ci
+      - name: Build Production Frontend Bundle & QA Reports
         working-directory: frontend
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://tripdna-backend-vift.onrender.com/api' }}
@@ -56,9 +84,9 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
           VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
         run: npm run build
-
-      - name: Generate Excel & HTML QA reports and embed into Pages output
+      - name: Package QA Reports into GitHub Pages Bundle
         run: |
           mkdir -p reports/frontend-coverage
           cp -r frontend/coverage/* reports/frontend-coverage/ || true
@@ -71,10 +99,8 @@ jobs:
             mkdir -p "frontend/dist/$route"
             cp frontend/dist/index.html "frontend/dist/$route/index.html"
           done
-
       - name: Setup Pages
         uses: actions/configure-pages@v6
-
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v5
         with:
@@ -84,10 +110,15 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    needs: build-pages-bundle
+    needs: [pre-deploy-verification]
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy Verified Bundle to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
-
+      - name: Post-Deploy Low-Volume Live Smoke Verification
+        run: |
+          sleep 5
+          curl -fsS --max-time 20 "${{ steps.deployment.outputs.page_url }}" | grep -qi "TripDNA"
+          curl -fsS --max-time 30 "https://tripdna-backend-vift.onrender.com/api/health" | grep -qi "healthy"
+          echo "Live GitHub Pages + Render health smoke check passed."

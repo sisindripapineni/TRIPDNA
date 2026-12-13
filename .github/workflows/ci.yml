@@ -110,7 +110,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install reporting tools
-        run: pip install openpyxl pytest
+        run: pip install openpyxl pytest defusedxml
 
       - name: Download QA artifacts
         uses: actions/download-artifact@v8

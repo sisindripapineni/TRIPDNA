@@ -1,5 +1,5 @@
-import React, { useEffect, Suspense, lazy } from 'react';
-import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, Suspense, lazy } from 'react';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationProvider, useNotification } from './context/NotificationContext';
@@ -53,7 +53,39 @@ function RouteFallback() {
 
 function FirebaseTracker() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
   const { addToast, refreshNotifications } = useNotification();
+
+  useEffect(() => {
+    let cleanupBack = () => {};
+    let active = true;
+    import('./services/nativeAndroid')
+      .then(async ({ hideNativeSplashScreen, registerAndroidBackButton }) => {
+        if (!active) return;
+        await hideNativeSplashScreen();
+        cleanupBack = await registerAndroidBackButton({
+          onBack: () => {
+            const closeBtn = document.querySelector('[role="dialog"] button[aria-label*="Close" i], [role="dialog"] button[aria-label*="Dismiss" i]');
+            if (closeBtn) {
+              closeBtn.click();
+              return true;
+            }
+            if (pathnameRef.current !== '/') {
+              navigate(-1);
+              return true;
+            }
+            return false;
+          },
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      cleanupBack?.();
+    };
+  }, [navigate]);
 
   useEffect(() => {
     let active = true;

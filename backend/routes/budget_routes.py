@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify
-from models import Destination
+from routes.destination_routes import get_destination_cost_by_name
 from math import ceil, isfinite
 
 budget_bp = Blueprint('budget', __name__)
@@ -22,9 +22,9 @@ def calculate_budget():
     f_rate = 70 if food_pref == 'Fine Dining' else (40 if food_pref == 'Mid-Range Diners' else 20)
 
     destination=str(data.get('destination','')).strip()
-    dest=Destination.query.filter(Destination.name.ilike(destination)).first() if destination else None
+    dest_info = get_destination_cost_by_name(destination) if destination else None
     # Approximation using independently curated daily cost, not live fare/room inventory.
-    factor=max(.2,min(5,dest.avg_cost/100)) if dest else 1
+    factor=max(.2,min(5,dest_info[1]/100)) if dest_info else 1
     transport_cost = t_rate * num_people
     hotel_cost = round(h_rate * max(0,num_days-1) * ceil(num_people/2) * factor,2)
     food_cost = round(f_rate * num_people * num_days * factor,2)
@@ -35,7 +35,7 @@ def calculate_budget():
     remaining_budget = total_budget - total_cost
 
     return jsonify({
-        'status':'estimated', 'source':'Catalog-based planning estimate' if dest else 'Generic planning estimate', 'destination':dest.name if dest else None, 'currency':'USD',
+        'status':'estimated', 'source':'Catalog-based planning estimate' if dest_info else 'Generic planning estimate', 'destination':dest_info[0] if dest_info else None, 'currency':'USD',
         'input': {
             'total_budget': total_budget,
             'num_people': num_people,

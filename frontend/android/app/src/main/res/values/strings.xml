@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TripDNA</string>
+    <string name="title_activity_main">TripDNA</string>
+    <string name="package_name">com.tripdna.app</string>
+    <string name="custom_url_scheme">com.tripdna.app</string>
+</resources>

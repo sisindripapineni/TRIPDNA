@@ -7,6 +7,7 @@ import {
   setAnalyticsConsent,
   subscribeAnalyticsConsent,
   getPushPermissionState,
+  resolvePushPermissionState,
   getSavedPushToken,
   requestPushPermissionAndPrepareToken,
   unsubscribePushNotifications,
@@ -108,6 +109,10 @@ export function NotificationPermissionControl() {
   const [hasLocalToken, setHasLocalToken] = useState(() => Boolean(getSavedPushToken()));
 
   useEffect(() => {
+    resolvePushPermissionState().then(setPermState).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (!user) {
       setServerStatus(null);
       return;
@@ -129,7 +134,7 @@ export function NotificationPermissionControl() {
           try {
             const syncRes = await API.post('/notifications/push/register', {
               token: res.token,
-              platform: 'web',
+              platform: res.platform || 'web',
             });
             setServerStatus({
               registered: true,

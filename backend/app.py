@@ -63,6 +63,10 @@ def request_start():
 
 @app.after_request
 def request_end(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'geolocation=(self)')
     if request.path.startswith('/api/') and hasattr(g,'request_started'):
         m=app.extensions['trip_metrics']
         with m['lock']:
@@ -110,4 +114,5 @@ with app.app_context():
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=False)
+    host = os.environ.get('FLASK_RUN_HOST', '127.0.0.1')
+    app.run(host=host, port=port, debug=False)

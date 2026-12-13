@@ -245,3 +245,17 @@ def test_sec11_legacy_registration_cannot_bypass_email_verification(app, client)
     with app.app_context():
         assert User.query.filter_by(email='bypass@example.com').first() is None
 
+
+def test_sec12_capacitor_android_cors_allows_only_trusted_origins(client):
+    trusted = client.get('/api/health', headers={'Origin': 'https://localhost'})
+    assert trusted.status_code == 200
+    assert trusted.headers.get('Access-Control-Allow-Origin') == 'https://localhost'
+
+    cap_origin = client.get('/api/health', headers={'Origin': 'capacitor://localhost'})
+    assert cap_origin.status_code == 200
+    assert cap_origin.headers.get('Access-Control-Allow-Origin') == 'capacitor://localhost'
+
+    untrusted = client.get('/api/health', headers={'Origin': 'https://evil-phish.example.com'})
+    assert untrusted.status_code == 200
+    assert untrusted.headers.get('Access-Control-Allow-Origin') is None
+

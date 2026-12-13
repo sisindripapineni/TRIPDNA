@@ -25,15 +25,28 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Setup Chrome for Headless Selenium
+        id: setup-chrome
         uses: browser-actions/setup-chrome@v2
 
       - name: Install Selenium & Test Reporting Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt selenium pytest-html openpyxl
+          pip install -r backend/requirements.txt selenium pytest-html openpyxl defusedxml
+
+      - name: Warm up Render Backend Before Live E2E
+        run: |
+          for i in $(seq 1 12); do
+            if curl -sf --max-time 15 https://tripdna-backend-vift.onrender.com/api/health > /dev/null; then
+              echo "Render backend healthy on attempt $i."
+              break
+            fi
+            echo "Waiting for Render cold start ($i/12)..."
+            sleep 5
+          done
 
       - name: Execute 60 Selenium Web E2E Test Cases
         env:
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
           TRIPDNA_E2E_WEB_URL: ${{ inputs.target_url || 'https://sisindripapineni.github.io/TRIPDNA/' }}
           TRIPDNA_E2E_USER_EMAIL: ${{ secrets.TRIPDNA_E2E_USER_EMAIL }}
           TRIPDNA_E2E_USER_PASS: ${{ secrets.TRIPDNA_E2E_USER_PASS }}

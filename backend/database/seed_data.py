@@ -582,22 +582,25 @@ def _ensure_user_columns():
             return
         cols = {col['name'] for col in inspector.get_columns('users')}
         is_pg = db.engine.dialect.name == 'postgresql'
-        ts_type = 'TIMESTAMP'
-        bool_type = 'BOOLEAN DEFAULT FALSE' if is_pg else 'BOOLEAN DEFAULT 0'
         migrations = [
-            ('full_name', 'VARCHAR(120)'),
-            ('email_verified', bool_type),
-            ('firebase_uid', 'VARCHAR(128)'),
-            ('auth_provider', "VARCHAR(32) DEFAULT 'password'"),
-            ('terms_accepted_at', ts_type),
-            ('privacy_accepted_at', ts_type),
-            ('last_login_at', ts_type),
-            ('token_version', 'INTEGER DEFAULT 1'),
+            ('full_name', 'ALTER TABLE users ADD COLUMN full_name VARCHAR(120)'),
+            (
+                'email_verified',
+                'ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT FALSE'
+                if is_pg
+                else 'ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT 0',
+            ),
+            ('firebase_uid', 'ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128)'),
+            ('auth_provider', "ALTER TABLE users ADD COLUMN auth_provider VARCHAR(32) DEFAULT 'password'"),
+            ('terms_accepted_at', 'ALTER TABLE users ADD COLUMN terms_accepted_at TIMESTAMP'),
+            ('privacy_accepted_at', 'ALTER TABLE users ADD COLUMN privacy_accepted_at TIMESTAMP'),
+            ('last_login_at', 'ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP'),
+            ('token_version', 'ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1'),
         ]
         newly_added = set()
-        for col_name, col_type in migrations:
+        for col_name, ddl in migrations:
             if col_name not in cols:
-                db.session.execute(text(f'ALTER TABLE users ADD COLUMN {col_name} {col_type}'))
+                db.session.execute(text(ddl))
                 newly_added.add(col_name)
         db.session.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid ON users(firebase_uid)'))
         if 'email_verified' in newly_added:
@@ -618,15 +621,15 @@ def _ensure_destination_columns():
         inspector = inspect(db.engine)
         cols = {col['name'] for col in inspector.get_columns('destinations')}
         migrations = [
-            ('district', 'VARCHAR(120)'),
-            ('category', 'VARCHAR(100)'),
-            ('nearest_airport', 'VARCHAR(200)'),
-            ('nearby_railway_stations', 'TEXT'),
-            ('source_reference', 'VARCHAR(255)'),
+            ('district', 'ALTER TABLE destinations ADD COLUMN district VARCHAR(120)'),
+            ('category', 'ALTER TABLE destinations ADD COLUMN category VARCHAR(100)'),
+            ('nearest_airport', 'ALTER TABLE destinations ADD COLUMN nearest_airport VARCHAR(200)'),
+            ('nearby_railway_stations', 'ALTER TABLE destinations ADD COLUMN nearby_railway_stations TEXT'),
+            ('source_reference', 'ALTER TABLE destinations ADD COLUMN source_reference VARCHAR(255)'),
         ]
-        for col_name, col_type in migrations:
+        for col_name, ddl in migrations:
             if col_name not in cols:
-                db.session.execute(text(f'ALTER TABLE destinations ADD COLUMN {col_name} {col_type}'))
+                db.session.execute(text(ddl))
         db.session.commit()
     except Exception:
         db.session.rollback()

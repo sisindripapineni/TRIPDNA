@@ -43,12 +43,19 @@ build/
 *service_account*.json
 *firebase-admin*.json
 *firebase-adminsdk*.json
+**/google-services.json
+google-services.json
+*.jks
+*.keystore
+keystore.properties
 
 # Python virtual environments
 .venv/
+.venv_old/
 venv/
 env/
 **/.venv/
+**/.venv_old/
 **/venv/
 
 # Private logs, OS, and temporary files
@@ -69,3 +76,6 @@ backend/htmlcov/
 **/.coverage
 coverage.xml
 htmlcov/
+release-assets/
+*.apk
+*.aab

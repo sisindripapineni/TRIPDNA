@@ -26,6 +26,8 @@ def normalize_database_url(raw_url):
 def build_engine_options(db_uri):
     """Configure SSL and Supabase Session Pooler resilience options for PostgreSQL."""
     if not (db_uri or '').startswith('postgresql'):
+        if (db_uri or '').startswith('sqlite:///') and ':memory:' not in db_uri:
+            return {'pool_size': 20, 'max_overflow': 30, 'pool_timeout': 15}
         return {}
     ssl_mode = (os.getenv('PGSSLMODE', 'require') or 'require').strip()
     return {
@@ -48,7 +50,7 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY') or SECRET_KEY
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
-    CORS_ORIGINS = [
+    _RAW_CORS_ORIGINS = [
         origin.strip().rstrip('/')
         for origin in os.getenv(
             'CORS_ORIGINS',
@@ -56,3 +58,7 @@ class Config:
         ).split(',')
         if origin.strip()
     ]
+    _CAPACITOR_ORIGINS = ('https://localhost', 'http://localhost', 'capacitor://localhost')
+    CORS_ORIGINS = _RAW_CORS_ORIGINS if '*' in _RAW_CORS_ORIGINS else list(
+        dict.fromkeys([*_RAW_CORS_ORIGINS, *_CAPACITOR_ORIGINS])
+    )

@@ -1,4 +1,5 @@
-from flask import Blueprint, request, jsonify, current_app
+from collections import OrderedDict
+from flask import Blueprint, request, jsonify, current_app, Response
 from sqlalchemy import case, func
 from types import SimpleNamespace
 from threading import Lock
@@ -11,14 +12,52 @@ from services.search_utils import expand_query_terms, fuzzy_token_score
 
 dest_bp = Blueprint('destinations', __name__)
 _AC_CACHE = {'ts': 0.0, 'rows': None}
+_AC_RESULT_CACHE = OrderedDict()
+_DEST_LIST_CACHE = OrderedDict()
+_REVIEW_STATS_CACHE = {'ts': 0.0, 'map': None}
+_COST_MAP_CACHE = {'ts': 0.0, 'map': None}
 _AC_LOCK = Lock()
 _AC_TTL_SECONDS = 15.0
+_CACHE_MAX_ENTRIES = 256
 
 
 def invalidate_autocomplete_cache():
     with _AC_LOCK:
         _AC_CACHE['ts'] = 0.0
         _AC_CACHE['rows'] = None
+        _AC_RESULT_CACHE.clear()
+        _DEST_LIST_CACHE.clear()
+        _COST_MAP_CACHE['ts'] = 0.0
+        _COST_MAP_CACHE['map'] = None
+
+
+def invalidate_review_stats_cache():
+    with _AC_LOCK:
+        _REVIEW_STATS_CACHE['ts'] = 0.0
+        _REVIEW_STATS_CACHE['map'] = None
+        _DEST_LIST_CACHE.clear()
+
+
+def get_destination_cost_by_name(name):
+    """Resolve destination (name, avg_cost) quickly using an in-process cache in production."""
+    clean = (name or '').strip().lower()
+    if not clean:
+        return None
+    if current_app.config.get('TESTING'):
+        dest = Destination.query.filter(Destination.name.ilike(clean)).first()
+        return (dest.name, dest.avg_cost) if dest else None
+
+    now = monotonic()
+    with _AC_LOCK:
+        if _COST_MAP_CACHE['map'] is not None and (now - _COST_MAP_CACHE['ts']) < 30.0:
+            return _COST_MAP_CACHE['map'].get(clean)
+
+    rows = db.session.query(Destination.name, Destination.avg_cost).all()
+    mapping = {r[0].strip().lower(): (r[0], r[1]) for r in rows if r[0]}
+    with _AC_LOCK:
+        _COST_MAP_CACHE['ts'] = monotonic()
+        _COST_MAP_CACHE['map'] = mapping
+    return mapping.get(clean)
 
 
 def _get_autocomplete_catalog():
@@ -36,15 +75,28 @@ def _get_autocomplete_catalog():
         Destination.nearby_railway_stations, Destination.tags,
         Destination.nearby_attractions,
     )
-    rows = [
-        SimpleNamespace(
-            id=r[0], name=r[1], state=r[2], district=r[3], country=r[4],
-            category=r[5], travel_type=r[6], climate=r[7], image_url=r[8],
-            latitude=r[9], longitude=r[10], nearest_airport=r[11],
-            nearby_railway_stations=r[12], tags=r[13], nearby_attractions=r[14],
+    rows = []
+    for r in db.session.query(*cols).all():
+        stations = json.loads(r[12]) if r[12] else []
+        name_l = (r[1] or '').lower()
+        state_l = (r[2] or '').lower()
+        district_l = (r[3] or '').lower()
+        country_l = (r[4] or '').lower()
+        cat_l = (r[5] or '').lower()
+        tags_l = (r[13] or '').lower()
+        attr_l = (r[14] or '').lower()
+        rows.append(
+            SimpleNamespace(
+                id=r[0], name=r[1], state=r[2], district=r[3], country=r[4],
+                category=r[5], travel_type=r[6], climate=r[7], image_url=r[8],
+                latitude=r[9], longitude=r[10], nearest_airport=r[11],
+                nearby_railway_stations=r[12], parsed_stations=stations,
+                tags=r[13], nearby_attractions=r[14],
+                _name_l=name_l, _state_l=state_l, _district_l=district_l,
+                _country_l=country_l, _cat_l=cat_l, _tags_l=tags_l, _attr_l=attr_l,
+                _blob='\n'.join((name_l, state_l, district_l, country_l, cat_l, tags_l, attr_l)),
+            )
         )
-        for r in db.session.query(*cols).all()
-    ]
     if not current_app.config.get('TESTING'):
         with _AC_LOCK:
             _AC_CACHE['ts'] = monotonic()
@@ -124,21 +176,29 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 
 def get_review_stats_map():
+    if not current_app.config.get('TESTING'):
+        now = monotonic()
+        with _AC_LOCK:
+            if _REVIEW_STATS_CACHE['map'] is not None and (now - _REVIEW_STATS_CACHE['ts']) < _AC_TTL_SECONDS:
+                return _REVIEW_STATS_CACHE['map']
     rows = (
         db.session.query(Review.destination_id, func.count(Review.id), func.avg(Review.rating))
         .group_by(Review.destination_id)
         .all()
     )
-    return {
+    mapping = {
         dest_id: (cnt, round(avg_val, 1) if cnt > 0 and avg_val is not None else None)
         for dest_id, cnt, avg_val in rows
     }
+    if not current_app.config.get('TESTING'):
+        with _AC_LOCK:
+            _REVIEW_STATS_CACHE['ts'] = monotonic()
+            _REVIEW_STATS_CACHE['map'] = mapping
+    return mapping
 
 
 @dest_bp.route('/destinations', methods=['GET'])
 def get_destinations():
-    query = Destination.query
-
     q = request.args.get('q', '').strip()
     country = request.args.get('country')
     state = request.args.get('state')
@@ -152,6 +212,22 @@ def get_destinations():
     sort_by = request.args.get('sort_by', 'popular')
     page = max(1, request.args.get('page', 1, type=int))
     limit = min(100, max(1, request.args.get('limit', 12, type=int)))
+
+    is_testing = bool(current_app.config.get('TESTING'))
+    cache_key = (
+        q.lower(), country or '', state or '', category or '',
+        climate or '', budget or '', travel_type or '', scope,
+        min_rating, max_cost, sort_by, page, limit,
+    )
+    if not is_testing:
+        now = monotonic()
+        with _AC_LOCK:
+            cached = _DEST_LIST_CACHE.get(cache_key)
+            if cached is not None and (now - cached[0]) < _AC_TTL_SECONDS:
+                _DEST_LIST_CACHE.move_to_end(cache_key)
+                return Response(cached[1], status=200, mimetype='application/json')
+
+    query = Destination.query
 
     terms = normalize_search_terms(q)
     if terms:
@@ -215,12 +291,22 @@ def get_destinations():
     paginated = query.offset((page - 1) * limit).limit(limit).all()
     stats = get_review_stats_map()
 
-    return jsonify({
+    payload = {
         'destinations': [d.to_dict(review_stats=stats) for d in paginated],
         'total': total,
         'page': page,
         'pages': max(1, (total + limit - 1) // limit),
-    }), 200
+    }
+    if not is_testing:
+        serialized = json.dumps(payload, separators=(',', ':'))
+        with _AC_LOCK:
+            _DEST_LIST_CACHE[cache_key] = (monotonic(), serialized)
+            _DEST_LIST_CACHE.move_to_end(cache_key)
+            if len(_DEST_LIST_CACHE) > _CACHE_MAX_ENTRIES:
+                _DEST_LIST_CACHE.popitem(last=False)
+        return Response(serialized, status=200, mimetype='application/json')
+
+    return jsonify(payload), 200
 
 
 @dest_bp.route('/destinations/meta', methods=['GET'])
@@ -260,6 +346,15 @@ def autocomplete_destinations():
     lat = request.args.get('lat', type=float)
     lon = request.args.get('lon', type=float)
     include_places = request.args.get('include_places', '1') == '1'
+    is_testing = bool(current_app.config.get('TESTING'))
+    ac_cache_key = (q.lower(), scope, category.lower(), limit)
+    if not is_testing and lat is None and lon is None and not include_places:
+        now = monotonic()
+        with _AC_LOCK:
+            cached = _AC_RESULT_CACHE.get(ac_cache_key)
+            if cached is not None and (now - cached[0]) < _AC_TTL_SECONDS:
+                _AC_RESULT_CACHE.move_to_end(ac_cache_key)
+                return Response(cached[1], status=200, mimetype='application/json')
 
     all_dests = _get_autocomplete_catalog()
     terms = normalize_search_terms(q)
@@ -290,7 +385,7 @@ def autocomplete_destinations():
             'latitude': d.latitude,
             'longitude': d.longitude,
             'nearest_airport': d.nearest_airport,
-            'nearby_railway_stations': json.loads(d.nearby_railway_stations) if d.nearby_railway_stations else [],
+            'nearby_railway_stations': d.parsed_stations,
             'distance_km': dist,
             'match_reason': match_reason,
             'source': 'catalog',
@@ -329,13 +424,16 @@ def autocomplete_destinations():
             if category and category.lower() not in (d.category or '').lower() and category.lower() not in (d.travel_type or '').lower():
                 continue
 
-            name_l = (d.name or '').lower()
-            state_l = (d.state or '').lower()
-            district_l = (d.district or '').lower()
-            cat_l = (d.category or '').lower()
-            country_l = (d.country or '').lower()
-            tags_l = (d.tags or '').lower()
-            attr_l = (d.nearby_attractions or '').lower()
+            if not any(t in d._blob for t in terms):
+                continue
+
+            name_l = d._name_l
+            state_l = d._state_l
+            district_l = d._district_l
+            cat_l = d._cat_l
+            country_l = d._country_l
+            tags_l = d._tags_l
+            attr_l = d._attr_l
 
             best_score = 0
             reason = ''
@@ -421,13 +519,23 @@ def autocomplete_destinations():
         except p.ProviderError:
             google_suggestions = []
 
-    return jsonify({
+    payload = {
         'query': q,
         'suggestions': suggestions + google_suggestions,
         'nearby': nearby,
         'catalog_count': len(suggestions),
         'live_places_count': len(google_suggestions),
-    }), 200
+    }
+    if not is_testing and lat is None and lon is None and not include_places:
+        serialized = json.dumps(payload, separators=(',', ':'))
+        with _AC_LOCK:
+            _AC_RESULT_CACHE[ac_cache_key] = (monotonic(), serialized)
+            _AC_RESULT_CACHE.move_to_end(ac_cache_key)
+            if len(_AC_RESULT_CACHE) > _CACHE_MAX_ENTRIES:
+                _AC_RESULT_CACHE.popitem(last=False)
+        return Response(serialized, status=200, mimetype='application/json')
+
+    return jsonify(payload), 200
 
 
 @dest_bp.route('/destinations/<int:dest_id>', methods=['GET'])

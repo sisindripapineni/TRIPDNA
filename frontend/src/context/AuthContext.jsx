@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import API, { clearStoredToken, getStoredToken, setStoredToken } from '../services/api';
 import { signOutFirebaseAuth } from '../services/firebase';
+import { isNativePlatform, restoreNativeAuthSession } from '../services/nativeAndroid';
 
 const AuthContext = createContext();
 
@@ -10,11 +11,29 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     if (token) {
       fetchProfile();
+    } else if (isNativePlatform()) {
+      restoreNativeAuthSession()
+        .then((restored) => {
+          if (!active) return;
+          if (restored?.token) {
+            setStoredToken(restored.token, restored.rememberMe !== false, { skipNativePersist: true });
+            setToken(restored.token);
+          } else {
+            setLoading(false);
+          }
+        })
+        .catch(() => {
+          if (active) setLoading(false);
+        });
     } else {
       setLoading(false);
     }
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   const applyAuthenticatedSession = (newToken, userObj, rememberMe = true) => {

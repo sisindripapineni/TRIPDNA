@@ -1,68 +1,123 @@
-name: TripDNA Appium Android E2E (Staged)
+name: TripDNA Appium Android E2E
 
 on:
   workflow_dispatch:
-    inputs:
-      apk_path:
-        description: 'Relative path or artifact path to built TripDNA Android APK (leave empty when pending)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  appium-android-e2e:
-    name: Appium Android E2E (60 Cases - Pending APK Guard)
+  build-android-apk:
+    name: Build Capacitor Debug APK for Appium
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies & sync Capacitor Android
+        env:
+          VITE_API_BASE_URL: https://tripdna-backend-vift.onrender.com/api
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          npm ci
+          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 -d > android/app/google-services.json
+          fi
+          npm run cap:sync
+      - name: Assemble Debug APK
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-android-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
 
+  appium-android-e2e:
+    name: Execute 60 Appium Android E2E Tests
+    needs: [build-android-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-
-      - name: Install Pytest & Reporting Packages
-        run: |
-          python -m pip install --upgrade pip
-          pip install pytest pytest-html
-
-      - name: Check Android APK Availability
-        id: apk_check
-        run: |
-          if [ -n "${{ inputs.apk_path }}" ] && [ -f "${{ inputs.apk_path }}" ]; then
-            echo "apk_available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "apk_available=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Setup Node & Appium (Only when APK is supplied)
-        if: steps.apk_check.outputs.apk_available == 'true'
-        uses: actions/setup-node@v7
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-
-      - name: Execute Appium E2E Catalog (Honest Skip when APK Pending)
-        env:
-          TRIPDNA_ANDROID_APK_PATH: ${{ inputs.apk_path }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: standalone-android-debug-apk
+          path: downloaded_apk
+      - name: Verify Hardware KVM & APK Availability
         run: |
-          mkdir -p reports
-          pytest tests/e2e/test_appium_android_e2e.py -v --tb=short \
-            --junitxml=reports/appium-junit.xml \
-            --html=reports/appium-report.html \
-            --self-contained-html \
-            -o cache_dir=reports/.e2e_cache
-
-      - name: Publish Step Summary
-        if: always()
-        run: |
-          if [ "${{ steps.apk_check.outputs.apk_available }}" = "true" ]; then
-            echo "## Appium Android E2E Executed against ${{ inputs.apk_path }}" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "## Appium Android E2E: Pending Android APK (60 cases marked SKIPPED / NOT_EXECUTED)" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh downloaded_apk/app-debug.apk
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::Hardware KVM virtualization (/dev/kvm) unavailable on runner; reporting BLOCKED cleanly instead of silent skip."
+            exit 1
           fi
-
-      - name: Upload Appium QA Artifacts
+          sudo chmod 666 /dev/kvm || true
+      - name: Install Appium Client & Appium 4
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt Appium-Python-Client selenium pytest-html
+          npm install -g appium@4
+          appium driver install uiautomator2
+      - name: Run 60 Appium Tests on Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          disk-size: 4096M
+          emulator-options: -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            mkdir -p reports/appium_screenshots
+            nohup appium --address 127.0.0.1 --port 4723 --allow-insecure uiautomator2:chromedriver_autodownload > reports/appium-server.log 2>&1 &
+            for i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:4723/status | grep -q '"ready":true'; then
+                break
+              fi
+              sleep 1
+            done
+            export TRIPDNA_ANDROID_APK_PATH="$(pwd)/downloaded_apk/app-debug.apk"
+            export APPIUM_SERVER_URL="http://127.0.0.1:4723"
+            export ANDROID_DEVICE_NAME="emulator-5554"
+            export TRIPDNA_E2E_USER_EMAIL="${{ secrets.TRIPDNA_E2E_USER_EMAIL }}"
+            export TRIPDNA_E2E_USER_PASS="${{ secrets.TRIPDNA_E2E_USER_PASS }}"
+            pytest tests/e2e/test_appium_android_e2e.py -v --tb=short \
+              --junitxml=reports/appium-junit.xml \
+              --html=reports/appium-report.html \
+              --self-contained-html \
+              -o cache_dir=reports/.e2e_cache
+      - name: Upload Appium Artifacts
         uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -70,3 +125,5 @@ jobs:
           path: |
             reports/appium-junit.xml
             reports/appium-report.html
+            reports/appium-server.log
+            reports/appium_screenshots/

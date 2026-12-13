@@ -1,0 +1,3 @@
+# Verified synthetic unit-test mock fixtures in historical commit 12ddee9b (not real credentials)
+12ddee9bfeb8693780c79ff4eff586d532bee946:backend/tests/test_serpapi.py:generic-api-key:37
+12ddee9bfeb8693780c79ff4eff586d532bee946:backend/tests/test_serpapi.py:generic-api-key:96

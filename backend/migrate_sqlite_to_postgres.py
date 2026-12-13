@@ -14,7 +14,7 @@ import re
 import sqlite3
 import sys
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, func, inspect, select, text
 
 # Ensure backend root is importable
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -160,7 +160,7 @@ def migrate_database(sqlite_path, target_url, dry_run=False, skip_existing=True)
             if skip_existing:
                 existing_ids = {
                     row[0]
-                    for row in conn.execute(text(f'SELECT id FROM "{tname}"')).fetchall()
+                    for row in conn.execute(select(table.c.id)).fetchall()
                 }
 
             rows_to_insert = []
@@ -177,7 +177,7 @@ def migrate_database(sqlite_path, target_url, dry_run=False, skip_existing=True)
                 conn.execute(table.insert(), rows_to_insert)
 
             # Verify target row count matches at least source row count
-            target_count = conn.execute(text(f'SELECT COUNT(*) FROM "{tname}"')).scalar()
+            target_count = conn.execute(select(func.count()).select_from(table)).scalar()
             if target_count < len(src_rows):
                 raise RuntimeError(
                     f'Row count mismatch on "{tname}": expected >= {len(src_rows)}, got {target_count}'
@@ -185,13 +185,12 @@ def migrate_database(sqlite_path, target_url, dry_run=False, skip_existing=True)
 
             # Sync PostgreSQL SERIAL sequence so subsequent inserts never collide on `id`
             if is_postgres:
-                conn.execute(
-                    text(
-                        f"SELECT setval(pg_get_serial_sequence('{tname}', 'id'), "
-                        f"COALESCE((SELECT MAX(id) FROM \"{tname}\"), 1), "
-                        f"(SELECT MAX(id) IS NOT NULL FROM \"{tname}\"))"
+                max_id = conn.execute(select(func.max(table.c.id))).scalar()
+                if max_id is not None:
+                    conn.execute(
+                        text("SELECT setval(pg_get_serial_sequence(:tbl, 'id'), :max_id, true)"),
+                        {'tbl': tname, 'max_id': int(max_id)},
                     )
-                )
 
             report['tables'][tname] = {
                 'source_rows': len(src_rows),

@@ -175,11 +175,34 @@ const ItineraryPage = () => {
     };
 
     try {
-      const mod = await import('html2pdf.js');
+      const [mod, { isNativePlatform, saveAndShareNativePdf }] = await Promise.all([
+        import('html2pdf.js'),
+        import('../services/nativeAndroid'),
+      ]);
       const html2pdf = mod?.default || mod;
       if (typeof html2pdf === 'function') {
         const node = itineraryRef.current;
         node.classList.add('planner-export');
+        if (isNativePlatform()) {
+          try {
+            const dataUri = await html2pdf().from(node).set(opt).outputPdf('datauristring');
+            const shared = await saveAndShareNativePdf({
+              filename: opt.filename,
+              base64Data: dataUri,
+              title: `${numDays}-Day ${destName} Itinerary`,
+            });
+            node.classList.remove('planner-export');
+            if (shared.ok) {
+              addToast('Itinerary PDF ready to save or share.', 'success');
+            } else {
+              addToast(shared.error || 'Unable to share PDF itinerary.', 'error');
+            }
+          } catch {
+            node.classList.remove('planner-export');
+            addToast('Unable to generate PDF on device.', 'error');
+          }
+          return;
+        }
         html2pdf().from(node).set(opt).save().then(
           () => node.classList.remove('planner-export'),
           () => {

@@ -104,13 +104,12 @@ export default function DestinationAutocomplete({
     onSelect?.(item, formatted);
   };
 
-  const requestNearby = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-      () => {},
-      { timeout: 8000, maximumAge: 60000 }
-    );
+  const requestNearby = async () => {
+    const { getNativeCurrentPosition } = await import('../services/nativeAndroid');
+    const pos = await getNativeCurrentPosition({ timeout: 8000, maximumAge: 60000 });
+    if (pos?.ok) {
+      setCoords({ lat: pos.lat, lon: pos.lon });
+    }
   };
 
   return (

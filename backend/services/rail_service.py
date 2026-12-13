@@ -1,9 +1,11 @@
 """Verified Indian Railways station directory & modular authorized railway API adapter."""
+from collections import OrderedDict
 from datetime import date, datetime, timezone
 import json
 import math
 import os
 import re
+from threading import Lock
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -162,8 +164,29 @@ def _haversine_km(lat1, lon1, lat2, lon2):
     return round(2 * r * math.asin(math.sqrt(min(1.0, a))), 1)
 
 
+_STATION_SEARCH_CACHE = OrderedDict()
+_STATION_SEARCH_LOCK = Lock()
+_STATION_CACHE_MAX = 256
+
+
 def search_stations(query='', lat=None, lon=None, limit=14):
     raw_q = (query or '').strip()
+    cache_key = (
+        raw_q.lower(),
+        round(lat, 3) if lat is not None else None,
+        round(lon, 3) if lon is not None else None,
+        limit,
+    )
+    with _STATION_SEARCH_LOCK:
+        cached = _STATION_SEARCH_CACHE.get(cache_key)
+        if cached is not None:
+            _STATION_SEARCH_CACHE.move_to_end(cache_key)
+            return {
+                'stations': [dict(s) for s in cached['stations']],
+                'source': cached['source'],
+                'total_catalog': cached['total_catalog'],
+            }
+
     paren_code = re.search(r'\(([A-Z]{2,5})\)\s*$', raw_q)
     if paren_code and len(raw_q) > 7:
         q = paren_code.group(1).lower()
@@ -217,10 +240,18 @@ def search_stations(query='', lat=None, lon=None, limit=14):
                 scored.append({**st, 'distance_km': dist, '_score': score})
 
     scored.sort(key=lambda x: (-x['_score'], x['distance_km'] if x['distance_km'] is not None else 99999, x['city'], x['code']))
-    results = scored[:limit]
-    for item in results:
-        item.pop('_score', None)
-    return {'stations': results, 'source': 'Open Indian Railways Station Directory', 'total_catalog': len(RAIL_STATIONS)}
+    results = [{k: v for k, v in item.items() if k != '_score'} for item in scored[:limit]]
+    payload = {'stations': results, 'source': 'Open Indian Railways Station Directory', 'total_catalog': len(RAIL_STATIONS)}
+    with _STATION_SEARCH_LOCK:
+        _STATION_SEARCH_CACHE[cache_key] = payload
+        _STATION_SEARCH_CACHE.move_to_end(cache_key)
+        if len(_STATION_SEARCH_CACHE) > _STATION_CACHE_MAX:
+            _STATION_SEARCH_CACHE.popitem(last=False)
+    return {
+        'stations': [dict(s) for s in results],
+        'source': payload['source'],
+        'total_catalog': payload['total_catalog'],
+    }
 
 
 DEFAULT_RAILCORE_BASE_URL = 'https://ir.railcore.tech/v1'

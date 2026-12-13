@@ -8,9 +8,13 @@ ENV PYTHONUNBUFFERED=1
 
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt gunicorn
+RUN pip install --no-cache-dir -r requirements.txt gunicorn \
+    && addgroup --system tripdna \
+    && adduser --system --ingroup tripdna tripdna
 
-COPY . .
+COPY --chown=tripdna:tripdna . .
+
+USER tripdna
 
 EXPOSE 5000
 

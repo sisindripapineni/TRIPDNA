@@ -1,8 +1,10 @@
 """Indian domestic & international airport directory powered by OurAirports (Public Domain) + official airline redirect URLs."""
+from collections import OrderedDict
 import json
 import math
 import os
 import re
+from threading import Lock
 from services.search_utils import expand_query_terms, fuzzy_token_score
 
 COUNTRY_CODE_NAMES = {
@@ -236,21 +238,63 @@ def _load_merged_airports():
         except Exception:
             pass
     out = list(by_iata.values())
+    grid = {}
     for ap in out:
+        ap['_public'] = dict(ap)
         ap['_iata_l'] = ap['iata'].lower()
         ap['_city_l'] = (ap['city'] or '').lower()
         ap['_name_l'] = (ap['name'] or '').lower()
         ap['_state_l'] = (ap['state'] or '').lower()
         ap['_country_l'] = (ap['country'] or '').lower()
         ap['_aliases_l'] = [a.lower() for a in ap.get('aliases', [])]
-    return out
+        ap['_blob'] = '\n'.join((
+            ap['_iata_l'],
+            ap['_city_l'],
+            ap['_name_l'],
+            ap['_state_l'],
+            ap['_country_l'],
+            *ap['_aliases_l'],
+        ))
+        cell = (int(math.floor(ap['lat'] / 4.0)), int(math.floor(ap['lon'] / 4.0)))
+        grid.setdefault(cell, []).append(ap)
+    return out, grid
 
 
-MERGED_AIRPORTS = _load_merged_airports()
+MERGED_AIRPORTS, _AIRPORT_GRID = _load_merged_airports()
+_SEARCH_CACHE = OrderedDict()
+_SEARCH_CACHE_LOCK = Lock()
+_SEARCH_CACHE_MAX = 512
+
+
+def _nearby_candidates(anchor_lat, anchor_lon):
+    base_lat = int(math.floor(anchor_lat / 4.0))
+    base_lon = int(math.floor(anchor_lon / 4.0))
+    buckets = []
+    for d_lat in (-1, 0, 1):
+        for d_lon in (-1, 0, 1):
+            buckets.extend(_AIRPORT_GRID.get((base_lat + d_lat, base_lon + d_lon), ()))
+    return buckets
 
 
 def search_airports(query='', lat=None, lon=None, limit=12):
     raw_q = (query or '').strip()
+    cache_key = (
+        raw_q.lower(),
+        round(lat, 3) if lat is not None else None,
+        round(lon, 3) if lon is not None else None,
+        limit,
+    )
+    with _SEARCH_CACHE_LOCK:
+        cached = _SEARCH_CACHE.get(cache_key)
+        if cached is not None:
+            _SEARCH_CACHE.move_to_end(cache_key)
+            return {
+                'airports': [dict(item) for item in cached['airports']],
+                'nearby': [dict(item) for item in cached['nearby']],
+                'source': cached['source'],
+                'total_catalog': cached['total_catalog'],
+            }
+
     # If a formatted display label like "New Delhi (DEL)" is ever sent, extract code/city cleanly
     paren_code = re.search(r'\(([A-Z]{3})\)\s*$', raw_q)
     if paren_code and len(raw_q) > 6:
@@ -259,53 +303,59 @@ def search_airports(query='', lat=None, lon=None, limit=12):
         q = raw_q.lower()
 
     terms = expand_query_terms(q) if q else []
+    has_coords = lat is not None and lon is not None
     scored = []
-    for ap in MERGED_AIRPORTS:
-        dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if lat is not None and lon is not None else None
-        if not terms:
+    if not terms:
+        for ap in MERGED_AIRPORTS:
             score = 100 if ap['is_india'] else 40
             if ap['iata'] in ('DEL', 'BOM', 'BLR', 'MAA', 'HYD', 'CCU', 'COK', 'GOI', 'GOX', 'AMD', 'PNQ', 'JAI'):
                 score += 25
             elif ap.get('type') == 'large_airport':
                 score += 12
-            scored.append({**ap, 'distance_km': dist, '_score': score})
-            continue
+            dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if has_coords else None
+            scored.append((ap, dist, score))
+    else:
+        for ap in MERGED_AIRPORTS:
+            blob = ap['_blob']
+            if not any(t in blob for t in terms):
+                continue
 
-        iata_l = ap['_iata_l']
-        city_l = ap['_city_l']
-        name_l = ap['_name_l']
-        state_l = ap['_state_l']
-        country_l = ap['_country_l']
-        aliases = ap['_aliases_l']
+            iata_l = ap['_iata_l']
+            city_l = ap['_city_l']
+            name_l = ap['_name_l']
+            state_l = ap['_state_l']
+            country_l = ap['_country_l']
+            aliases = ap['_aliases_l']
 
-        best_score = 0
-        for idx_t, t in enumerate(terms):
-            # Primary term gets slight boost over expanded equivalents
-            bonus = 4 if idx_t == 0 else 0
-            s = 0
-            if iata_l == t:
-                s = 155
-            elif len(t) <= 3 and iata_l.startswith(t):
-                s = 122
-            elif city_l == t or any(a == t for a in aliases):
-                s = 115
-            elif city_l.startswith(t) or any(a.startswith(t) for a in aliases):
-                s = 105
-            elif t in city_l or t in name_l:
-                s = 82
-            elif t in state_l or t in country_l or any(t in a for a in aliases):
-                s = 66
-            if s > 0:
-                best_score = max(best_score, s + bonus)
+            best_score = 0
+            for idx_t, t in enumerate(terms):
+                # Primary term gets slight boost over expanded equivalents
+                bonus = 4 if idx_t == 0 else 0
+                s = 0
+                if iata_l == t:
+                    s = 155
+                elif len(t) <= 3 and iata_l.startswith(t):
+                    s = 122
+                elif city_l == t or any(a == t for a in aliases):
+                    s = 115
+                elif city_l.startswith(t) or any(a.startswith(t) for a in aliases):
+                    s = 105
+                elif t in city_l or t in name_l:
+                    s = 82
+                elif t in state_l or t in country_l or any(t in a for a in aliases):
+                    s = 66
+                if s > 0:
+                    best_score = max(best_score, s + bonus)
 
-        if best_score > 0:
-            if ap['is_india']:
-                best_score += 12
-            if ap.get('type') == 'large_airport':
-                best_score += 8
-            elif ap.get('type') == 'medium_airport':
-                best_score += 4
-            scored.append({**ap, 'distance_km': dist, '_score': best_score})
+            if best_score > 0:
+                if ap['is_india']:
+                    best_score += 12
+                if ap.get('type') == 'large_airport':
+                    best_score += 8
+                elif ap.get('type') == 'medium_airport':
+                    best_score += 4
+                dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if has_coords else None
+                scored.append((ap, dist, best_score))
 
     # Two-pass fuzzy fallback: only scan with SequenceMatcher when zero exact/substring hits exist
     if terms and not scored and len(q) >= 4:
@@ -313,15 +363,15 @@ def search_airports(query='', lat=None, lon=None, limit=12):
             fz = fuzzy_token_score(q, [ap['city'], *ap['_aliases_l']], threshold=0.78)
             if fz > 0:
                 score = fz + (12 if ap['is_india'] else 0) + (8 if ap.get('type') == 'large_airport' else 4 if ap.get('type') == 'medium_airport' else 0)
-                dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if lat is not None and lon is not None else None
-                scored.append({**ap, 'distance_km': dist, '_score': score})
+                dist = _haversine_km(lat, lon, ap['lat'], ap['lon']) if has_coords else None
+                scored.append((ap, dist, score))
 
-    scored.sort(key=lambda x: (-x['_score'], x['distance_km'] if x['distance_km'] is not None else 99999, x['city']))
-    results = [{k: v for k, v in item.items() if not k.startswith('_')} for item in scored[:limit]]
+    scored.sort(key=lambda x: (-x[2], x[1] if x[1] is not None else 99999, x[0]['city']))
+    results = [{**ap['_public'], 'distance_km': dist} for ap, dist, _ in scored[:limit]]
 
     nearby = []
     anchor = results[0] if results and q else None
-    if lat is not None and lon is not None:
+    if has_coords:
         anchor_lat, anchor_lon, anchor_iata = lat, lon, None
     elif anchor:
         anchor_lat, anchor_lon, anchor_iata = anchor['lat'], anchor['lon'], anchor['iata']
@@ -330,20 +380,31 @@ def search_airports(query='', lat=None, lon=None, limit=12):
 
     if anchor_lat is not None:
         cands = []
-        for ap in MERGED_AIRPORTS:
+        for ap in _nearby_candidates(anchor_lat, anchor_lon):
             if ap['iata'] == anchor_iata:
                 continue
             if abs(ap['lat'] - anchor_lat) > 3.5 or abs(ap['lon'] - anchor_lon) > 4.0:
                 continue
             d_km = _haversine_km(anchor_lat, anchor_lon, ap['lat'], ap['lon'])
             if d_km <= 350 and (ap.get('scheduled') or ap.get('type') in ('large_airport', 'medium_airport')):
-                cands.append({**{k: v for k, v in ap.items() if not k.startswith('_')}, 'distance_km': d_km})
+                cands.append({**ap['_public'], 'distance_km': d_km})
         cands.sort(key=lambda x: (x['distance_km'], 0 if x.get('type') == 'large_airport' else 1))
         nearby = cands[:4]
 
-    return {
+    payload = {
         'airports': results,
         'nearby': nearby,
         'source': 'OurAirports (Public Domain)',
         'total_catalog': len(MERGED_AIRPORTS),
+    }
+    with _SEARCH_CACHE_LOCK:
+        _SEARCH_CACHE[cache_key] = payload
+        _SEARCH_CACHE.move_to_end(cache_key)
+        if len(_SEARCH_CACHE) > _SEARCH_CACHE_MAX:
+            _SEARCH_CACHE.popitem(last=False)
+    return {
+        'airports': [dict(item) for item in results],
+        'nearby': [dict(item) for item in nearby],
+        'source': payload['source'],
+        'total_catalog': payload['total_catalog'],
     }

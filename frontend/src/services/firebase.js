@@ -25,9 +25,19 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
+  signInWithCredential,
   getRedirectResult,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
+import {
+  isNativeAndroid,
+  nativeGoogleSignIn,
+  nativeGoogleSignOut,
+  getNativeAndroidPushPermission,
+  unregisterNativeAndroidPush,
+  requestNativeAndroidPushToken,
+  listenNativeForegroundPush,
+} from './nativeAndroid';
 
 export const CONSENT_STORAGE_KEY = 'tripdna_analytics_consent';
 export const FCM_TOKEN_STORAGE_KEY = 'tripdna_fcm_token';
@@ -319,6 +329,9 @@ export function getServiceWorkerRegistrationConfig(baseUrlOverride = null, confi
 }
 
 export function getPushPermissionState(winOverride = null) {
+  if (!winOverride && isNativeAndroid()) {
+    return 'default';
+  }
   const w = winOverride || (typeof window !== 'undefined' ? window : null);
   const nav = w?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
   const Notif = w?.Notification || (typeof Notification !== 'undefined' ? Notification : null);
@@ -328,7 +341,27 @@ export function getPushPermissionState(winOverride = null) {
   return Notif.permission || 'default';
 }
 
+export async function resolvePushPermissionState(winOverride = null, deps = {}) {
+  if (!winOverride && isNativeAndroid()) {
+    return getNativeAndroidPushPermission(deps);
+  }
+  return getPushPermissionState(winOverride);
+}
+
 export async function requestPushPermissionAndPrepareToken(deps = {}) {
+  if ((isNativeAndroid() || deps.forceNativeAndroid) && !deps.window && !deps.navigator) {
+    const nativeRes = await requestNativeAndroidPushToken(deps);
+    if (nativeRes?.token) {
+      try {
+        const store = deps.storage || (typeof window !== 'undefined' ? window.localStorage : null);
+        store?.setItem(FCM_TOKEN_STORAGE_KEY, nativeRes.token);
+      } catch {
+        // ignore storage failures
+      }
+    }
+    return nativeRes;
+  }
+
   const win = deps.window || (typeof window !== 'undefined' ? window : null);
   const nav = deps.navigator || win?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
   const Notif = deps.Notification || win?.Notification || (typeof Notification !== 'undefined' ? Notification : null);
@@ -469,6 +502,10 @@ export async function unsubscribePushNotifications(deps = {}) {
   const savedToken = getSavedPushToken(deps.storage);
   let deletedLocal = false;
 
+  if (isNativeAndroid() && !deps.window) {
+    deletedLocal = await unregisterNativeAndroidPush(deps);
+  }
+
   try {
     const checkMsg = deps.isMessagingSupported || isMessagingSupported;
     if (await checkMsg()) {
@@ -508,6 +545,9 @@ export async function unsubscribePushNotifications(deps = {}) {
 }
 
 export async function listenForegroundMessages(callback, deps = {}) {
+  if (isNativeAndroid() && !deps.isMessagingSupported) {
+    return listenNativeForegroundPush(callback, deps);
+  }
   try {
     const checkMsg = deps.isMessagingSupported || isMessagingSupported;
     if (!(await checkMsg())) return () => {};
@@ -536,9 +576,30 @@ export async function signInWithGoogle(deps = {}) {
   try {
     const getAuthFn = deps.getAuth || getAuth;
     const ProviderCls = deps.GoogleAuthProvider || GoogleAuthProvider;
+    const auth = getAuthFn(app);
+
+    if ((isNativeAndroid() || deps.forceNativeAndroid) && !deps.signInWithPopup) {
+      const nativeRes = await nativeGoogleSignIn(deps);
+      if (!nativeRes?.ok) {
+        return nativeRes;
+      }
+      const credFn = deps.signInWithCredential || signInWithCredential;
+      const googleCred = ProviderCls.credential(nativeRes.googleIdToken);
+      const userCred = await credFn(auth, googleCred);
+      const idToken = await userCred.user.getIdToken();
+      return {
+        ok: true,
+        idToken,
+        profile: {
+          name: userCred.user.displayName || nativeRes.profile?.name || '',
+          email: userCred.user.email || nativeRes.profile?.email || '',
+          photoURL: userCred.user.photoURL || nativeRes.profile?.photoURL || '',
+        },
+      };
+    }
+
     const popupFn = deps.signInWithPopup || signInWithPopup;
     const redirectFn = deps.signInWithRedirect || signInWithRedirect;
-    const auth = getAuthFn(app);
     const provider = new ProviderCls();
     if (typeof provider.setCustomParameters === 'function') {
       provider.setCustomParameters({ prompt: 'select_account' });
@@ -601,6 +662,7 @@ export async function checkGoogleRedirectResult(deps = {}) {
 
 export async function signOutFirebaseAuth(deps = {}) {
   try {
+    await nativeGoogleSignOut(deps);
     const app = ensureFirebaseApp(deps);
     if (!app) return;
     const getAuthFn = deps.getAuth || getAuth;
