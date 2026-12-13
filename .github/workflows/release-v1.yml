@@ -69,7 +69,7 @@ jobs:
           TRIPDNA_DEMO_ACCOUNTS: '0'
         run: |
           mkdir -p reports
-          pip install -r backend/requirements.txt
+          pip install -r backend/requirements.txt Appium-Python-Client selenium
           cd backend
           python test_provider_offline.py
           pytest -v --ignore=tests/test_security_regression.py \
@@ -117,8 +117,15 @@ jobs:
 
       - name: Generate Reports & Package v1.0.0 Release Assets
         env:
-          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p reports _master_qa
+          MASTER_RUN_ID=$(gh run list -R "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --workflow master-qa-pipeline.yml --status completed --json databaseId,conclusion --jq '[.[] | select(.conclusion=="success")][0].databaseId')
+          if [ -n "$MASTER_RUN_ID" ] && [ "$MASTER_RUN_ID" != "null" ]; then
+            gh run download "$MASTER_RUN_ID" -R "$GITHUB_REPOSITORY" -n tripdna-master-qa-consolidated-reports -D _master_qa || true
+            cp -rf _master_qa/reports/* reports/ 2>/dev/null || true
+          fi
+          rm -rf _master_qa
           python scripts/generate_qa_reports.py
           python scripts/package_release_assets.py
 
@@ -144,7 +151,7 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag }}
           name: TripDNA ${{ inputs.release_tag }} Official Release
-          draft: false
+          draft: true
           prerelease: false
           files: release-assets/v1.0.0/*
           body: |
