@@ -57,7 +57,7 @@ jobs:
   appium-android-e2e:
     name: Execute 60 Appium Android E2E Tests
     needs: [build-android-apk]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -81,6 +81,8 @@ jobs:
             exit 1
           fi
           sudo chmod 666 /dev/kvm || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxcb-cursor0 libxkbcommon-x11-0
       - name: Install Appium Client & Appium 4
         run: |
           python -m pip install --upgrade pip
@@ -96,7 +98,7 @@ jobs:
           profile: pixel_6
           ram-size: 3072M
           disk-size: 4096M
-          emulator-options: -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: |
             mkdir -p reports/appium_screenshots
