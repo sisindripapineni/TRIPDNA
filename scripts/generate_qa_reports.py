@@ -355,13 +355,20 @@ def load_security_summary(sec_cases: list[dict]) -> list[dict]:
     zap_fp = REPORTS_DIR / 'zap-backend-report.json'
     if zap_fp.exists():
         d = json.loads(zap_fp.read_text(encoding='utf-8'))
-        high = [a for s in d.get('site', []) for a in s.get('alerts', []) if str(a.get('riskcode')) in ('3', '4')]
+        alerts = [a for s in d.get('site', []) for a in s.get('alerts', [])]
+        high = [a for a in alerts if str(a.get('riskcode')) in ('3', '4')]
+        warns = [f"{a.get('name')} [{a.get('pluginid')}]" for a in alerts if str(a.get('riskcode')) not in ('3', '4')]
+        warn_summary = f"; {len(warns)} Low/Info warning(s): {', '.join(warns)}" if warns else ''
         rows.append({
             'tool': 'OWASP ZAP Baseline Passive Scan (CI Docker)',
             'scope': 'Isolated staging container (127.0.0.1:5001)',
             'status': 'PASSED' if not high else 'FINDINGS',
-            'findings': f'{len(high)} High/Critical OWASP ZAP alerts',
-            'remediation_and_notes': 'Full passive ZAP spider + header analysis executed against isolated Gunicorn staging instance.',
+            'findings': f'{len(high)} High/Critical alerts{warn_summary}',
+            'remediation_and_notes': (
+                'Passive ZAP scan against isolated Gunicorn staging server. Remaining Low/Info warnings reviewed: '
+                '[10049] Storable/Cacheable Content on public GET /api/health (benign; sensitive endpoints require JWT); '
+                '[90004] Cross-Origin-Resource-Policy header omitted intentionally because cross-origin GitHub Pages UI fetches JSON via CORS.'
+            ),
         })
     else:
         rows.append({

@@ -19,6 +19,7 @@ permissions:
 jobs:
   verify-release-gate:
     name: Enforce Quality Gate & Build Signed Release Assets
+    environment: Production
     runs-on: ubuntu-latest
     steps:
       - name: Require Explicit Approval & Passing Master QA Quality Gate for Commit
@@ -129,6 +130,7 @@ jobs:
 
   publish-github-release:
     name: Publish Official GitHub Release ${{ inputs.release_tag }}
+    environment: Production
     needs: [verify-release-gate]
     runs-on: ubuntu-latest
     steps:
