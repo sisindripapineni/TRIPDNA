@@ -646,12 +646,15 @@ def _run_mobile_case(ctx, test_id):
         _nav(d, '/stays')
         _wait_text(d, 'Compare verified stays', timeout=12)
         dates = d.find_elements(By.CSS_SELECTOR, 'input[type="date"]')
+        form = dates[1].find_element(By.XPATH, './ancestor::form')
+        hotel_dest = form.find_element(By.CSS_SELECTOR, 'input[placeholder*="Munnar" i]')
+        if not (hotel_dest.get_attribute('value') or '').strip():
+            hotel_dest.send_keys('Munnar')
         d.execute_script(
             "const el=arguments[0], s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
             "s.call(el,'2025-01-01'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));",
             dates[1],
         )
-        form = dates[1].find_element(By.XPATH, './ancestor::form')
         d.execute_script("arguments[0].dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));", form)
         _wait_text(d, 'Check-out date must be after check-in date', timeout=10)
 
@@ -659,7 +662,12 @@ def _run_mobile_case(ctx, test_id):
         if not ctx['hotels_searched']:
             _nav(d, '/stays')
             _wait_text(d, 'Compare verified stays', timeout=12)
-            _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Search Stays')]"))
+            search_btn = d.find_element(By.XPATH, "//button[contains(., 'Search Stays')]")
+            form = search_btn.find_element(By.XPATH, './ancestor::form')
+            hotel_dest = form.find_element(By.CSS_SELECTOR, 'input[placeholder*="Munnar" i]')
+            if not (hotel_dest.get_attribute('value') or '').strip():
+                hotel_dest.send_keys('Munnar')
+            _js_click(d, search_btn)
             WebDriverWait(d, 20).until(
                 lambda drv: ('/ night' in _body_text(drv) or '₹' in _body_text(drv)) and 'Filter stays' in _body_text(drv)
             )
@@ -669,6 +677,13 @@ def _run_mobile_case(ctx, test_id):
 
     elif test_id in ('TD-E2E-MOB-036', 'TD-E2E-MOB-037'):
         _nav(d, '/studio')
+        _wait_text(d, 'Travel brief', timeout=12)
+        if 'feels like' not in _body_text(d).lower():
+            boxes = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')
+            if len(boxes) >= 2:
+                boxes[1].send_keys('Munnar')
+                WebDriverWait(d, 12).until(lambda drv: 'Munnar' in drv.find_element(By.CSS_SELECTOR, '[role="listbox"]').text)
+                _js_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//button[contains(., 'Munnar')]"))
         _wait_text(d, 'Feels like', timeout=15)
         if test_id == 'TD-E2E-MOB-037':
             boxes = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')
@@ -707,6 +722,11 @@ def _run_mobile_case(ctx, test_id):
         if not ctx['studio_loaded'] or test_id == 'TD-E2E-MOB-044':
             _nav(d, '/studio')
             _wait_text(d, 'Build my visual journey', timeout=15)
+            boxes = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')
+            if len(boxes) >= 2 and not (boxes[1].get_attribute('value') or '').strip():
+                boxes[1].send_keys('Munnar')
+                WebDriverWait(d, 12).until(lambda drv: 'Munnar' in drv.find_element(By.CSS_SELECTOR, '[role="listbox"]').text)
+                _js_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//button[contains(., 'Munnar')]"))
             _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Build my visual journey')]"))
             _wait_text(d, 'Getting Around', timeout=25)
             ctx['studio_loaded'] = True
@@ -780,12 +800,18 @@ def _run_mobile_case(ctx, test_id):
     elif test_id == 'TD-E2E-MOB-052':
         _nav(d, '/recommend')
         _wait_text(d, 'Step 1', timeout=15)
+        scope_el = d.find_elements(By.ID, 'destination-scope')
+        if scope_el:
+            from selenium.webdriver.support.ui import Select as WebSelect
+            WebSelect(scope_el[0]).select_by_value('india_first')
         _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Continue')]"))
         _wait_text(d, 'Step 2', timeout=10)
         _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Continue')]"))
         _wait_text(d, 'Step 3', timeout=10)
         _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Find My Destinations')]"))
-        _wait_text(d, 'Your matches', timeout=20)
+        WebDriverWait(d, 20).until(
+            lambda drv: any(t in _body_text(drv).lower() for t in ('your matches', 'your recommended destinations'))
+        )
 
     elif test_id == 'TD-E2E-MOB-053':
         _ensure_logged_in(ctx)

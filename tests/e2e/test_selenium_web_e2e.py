@@ -335,11 +335,15 @@ def _run_case(ctx, test_id):
         _wait_text(d, 'TripDNA')
         sel_btns = d.find_elements(By.XPATH, "//button[contains(., 'USD') or contains(., 'INR') or contains(@aria-label,'currency') or contains(@aria-label,'Region')]")
         assert len(sel_btns) > 0, "Region/currency selector button missing in navbar"
-        sel_btns[0].click()
-        inr_btn = _wait_clickable(d, "//button[contains(., 'INR') or contains(., 'India')]")
-        inr_btn.click()
-        time.sleep(1)
-        assert 'INR' in d.find_element(By.TAG_NAME, 'body').text
+        _scroll_click(d, sel_btns[0])
+        _wait_text(d, 'Country / Region', timeout=8)
+        country_sel = Select(d.find_element(By.XPATH, "//label[contains(., 'Country / Region')]/following-sibling::select"))
+        country_sel.select_by_value('US')
+        time.sleep(0.3)
+        country_sel.select_by_value('IN')
+        time.sleep(0.8)
+        assert 'IN' in d.find_element(By.TAG_NAME, 'body').text and 'INR' in d.find_element(By.TAG_NAME, 'body').text
+        assert 'IN' in (d.execute_script("return localStorage.getItem('tripdna_locale_prefs') || '';"))
 
     elif test_id == 'TD-E2E-WEB-006':
         d.set_window_size(1440, 900)
@@ -516,21 +520,21 @@ def _run_case(ctx, test_id):
         d.get(_url(ctx, 'flights'))
         _wait_css(d, 'input[role="combobox"]')
         clear_btns = d.find_elements(By.CSS_SELECTOR, 'button[aria-label="Clear search"]')
-        clear_btns[0].click()
+        _scroll_click(d, clear_btns[0])
         box0 = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')[0]
         box0.send_keys('Bengaluru')
         _wait_text(d, 'BLR', timeout=10)
-        d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(., 'BLR')]").click()
+        _scroll_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(., 'BLR')]"))
         assert 'BLR' in box0.get_attribute('value')
 
-        d.find_elements(By.CSS_SELECTOR, 'button[aria-label="Clear search"]')[0].click()
+        _scroll_click(d, d.find_elements(By.CSS_SELECTOR, 'button[aria-label="Clear search"]')[0])
         box0.send_keys('InvalidCity123')
         _wait_text(d, 'No matching airport found', timeout=10)
 
         box0.clear()
         box0.send_keys('Chennai')
         _wait_text(d, 'MAA', timeout=10)
-        d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(., 'MAA')]").click()
+        _scroll_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//*[contains(., 'MAA')]"))
         assert 'MAA' in box0.get_attribute('value')
 
     elif test_id == 'TD-E2E-WEB-021':
@@ -659,12 +663,15 @@ def _run_case(ctx, test_id):
         d.get(_url(ctx, 'stays'))
         _wait_text(d, 'Compare verified stays', timeout=12)
         dates = d.find_elements(By.CSS_SELECTOR, 'input[type="date"]')
+        form = dates[1].find_element(By.XPATH, './ancestor::form')
+        hotel_dest = form.find_element(By.CSS_SELECTOR, 'input[placeholder*="Munnar" i]')
+        if not (hotel_dest.get_attribute('value') or '').strip():
+            hotel_dest.send_keys('Munnar')
         d.execute_script(
             "const el=arguments[0], s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
             "s.call(el,'2025-01-01'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));",
             dates[1],
         )
-        form = dates[1].find_element(By.XPATH, './ancestor::form')
         d.execute_script("arguments[0].dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));", form)
         _wait_text(d, 'Check-out date must be after check-in date', timeout=8)
 
@@ -672,7 +679,12 @@ def _run_case(ctx, test_id):
         if not ctx['hotels_searched']:
             d.get(_url(ctx, 'stays'))
             _wait_text(d, 'Compare verified stays', timeout=12)
-            _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Search Stays')]"))
+            search_btn = _wait_clickable(d, "//button[contains(., 'Search Stays')]")
+            form = search_btn.find_element(By.XPATH, './ancestor::form')
+            hotel_dest = form.find_element(By.CSS_SELECTOR, 'input[placeholder*="Munnar" i]')
+            if not (hotel_dest.get_attribute('value') or '').strip():
+                hotel_dest.send_keys('Munnar')
+            _scroll_click(d, search_btn)
             time.sleep(8)
             ctx['hotels_searched'] = True
             body = d.find_element(By.TAG_NAME, 'body').text
@@ -683,7 +695,17 @@ def _run_case(ctx, test_id):
     elif test_id in ('TD-E2E-WEB-037', 'TD-E2E-WEB-038'):
         d.get(_url(ctx, 'studio'))
         _wait_text(d, 'Travel brief', timeout=12)
-        time.sleep(3)
+        time.sleep(2.5)
+        if 'feels like' not in d.find_element(By.TAG_NAME, 'body').text.lower():
+            boxes = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')
+            if len(boxes) >= 2:
+                _scroll_click(d, boxes[1])
+                boxes[1].send_keys('Munnar')
+                WebDriverWait(d, 15).until(
+                    lambda drv: 'Munnar' in drv.find_element(By.CSS_SELECTOR, '[role="listbox"]').text
+                )
+                _scroll_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//button[contains(., 'Munnar')]"))
+                _wait_text(d, 'Feels like', timeout=12)
         body1 = d.find_element(By.TAG_NAME, 'body').text
         assert 'Feels like' in body1 and 'humidity' in body1
         if test_id == 'TD-E2E-WEB-037':
@@ -703,6 +725,15 @@ def _run_case(ctx, test_id):
         _ensure_logged_in(ctx)
         if not ctx['studio_loaded'] or test_id == 'TD-E2E-WEB-044':
             d.get(_url(ctx, 'studio'))
+            _wait_text(d, 'Build my visual journey', timeout=15)
+            boxes = d.find_elements(By.CSS_SELECTOR, 'input[role="combobox"]')
+            if len(boxes) >= 2 and not (boxes[1].get_attribute('value') or '').strip():
+                _scroll_click(d, boxes[1])
+                boxes[1].send_keys('Munnar')
+                WebDriverWait(d, 15).until(
+                    lambda drv: 'Munnar' in drv.find_element(By.CSS_SELECTOR, '[role="listbox"]').text
+                )
+                _scroll_click(d, d.find_element(By.XPATH, "//*[@role='listbox']//button[contains(., 'Munnar')]"))
             _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Build my visual journey')]"))
             _wait_text(d, 'Getting Around', timeout=25)
             ctx['studio_loaded'] = True
@@ -781,12 +812,17 @@ def _run_case(ctx, test_id):
     elif test_id == 'TD-E2E-WEB-052':
         d.get(_url(ctx, 'recommend'))
         _wait_text(d, 'Step 1', timeout=15)
+        scope_el = d.find_elements(By.ID, 'destination-scope')
+        if scope_el:
+            Select(scope_el[0]).select_by_value('india_first')
         _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Continue')]", timeout=10))
         _wait_text(d, 'Step 2', timeout=10)
         _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Continue')]", timeout=10))
         _wait_text(d, 'Step 3', timeout=10)
         _scroll_click(d, _wait_clickable(d, "//button[contains(., 'Find My Destinations')]", timeout=10))
-        _wait_text(d, 'Your matches', timeout=20)
+        WebDriverWait(d, 20).until(
+            lambda drv: any(t in drv.find_element(By.TAG_NAME, 'body').text.lower() for t in ('your matches', 'your recommended destinations'))
+        )
         _save_shot(ctx, '052_recommend.png')
 
     elif test_id == 'TD-E2E-WEB-053':
