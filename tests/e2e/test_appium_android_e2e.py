@@ -751,7 +751,9 @@ def _run_mobile_case(ctx, test_id):
         _ensure_logged_in(ctx)
         _nav(d, '/itinerary')
         _wait_text(d, 'Day-by-Day Itinerary', timeout=15)
-        edit_btn = d.find_element(By.XPATH, "//button[contains(., 'Edit Itinerary')]")
+        edit_btn = WebDriverWait(d, 25).until(
+            EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Edit Itinerary')]"))
+        )
         _js_click(d, edit_btn)
         _wait_text(d, 'Done Editing', timeout=10)
         _js_click(d, d.find_element(By.XPATH, "//button[contains(., 'Done Editing')]"))
@@ -800,7 +802,7 @@ def _run_mobile_case(ctx, test_id):
     elif test_id == 'TD-E2E-MOB-052':
         _nav(d, '/recommend')
         _wait_text(d, 'Step 1', timeout=15)
-        scope_el = d.find_elements(By.ID, 'destination-scope')
+        scope_el = d.find_elements(By.CSS_SELECTOR, '#destination-scope')
         if scope_el:
             from selenium.webdriver.support.ui import Select as WebSelect
             WebSelect(scope_el[0]).select_by_value('india_first')
